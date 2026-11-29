@@ -9,6 +9,7 @@ import { SeletorCliente } from "@/app/pedidos/SeletorCliente";
 import { SeletorProduto } from "@/app/pedidos/SeletorProduto";
 import { listarClientesAction, type ClienteOpcao } from "@/app/clientes/actions";
 import { StatusBadge } from "@/components/StatusBadge";
+import { ConfirmacaoInline } from "@/components/ConfirmacaoInline";
 import { calcularTotalItem, formatQuantidade, labelPreco } from "@/lib/precificacao";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { mensagemErro } from "@/lib/erros";
@@ -239,7 +240,11 @@ function NovoItemForm({ produtos, categorias }: { produtos: ProdutoComCategoria[
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="label">{unidade === "peso_kg" ? "Peso (kg)" : "Quantidade"}</label>
+              {/* Mesma convenção do pedido: o cento é lançado em unidades avulsas
+                  (50 = meio cento), que é o que o cálculo do valor espera. */}
+              <label className="label">
+                {unidade === "peso_kg" ? "Peso (kg)" : unidade === "cento" ? "Qtd. avulsas" : "Quantidade"}
+              </label>
               <input
                 className="input"
                 type="number"
@@ -247,8 +252,13 @@ function NovoItemForm({ produtos, categorias }: { produtos: ProdutoComCategoria[
                 min={unidade === "peso_kg" ? "0.001" : "1"}
                 value={quantidade}
                 onChange={(e) => { setQuantidade(e.target.value); setErro(""); }}
-                placeholder={unidade === "peso_kg" ? "Ex: 1,500" : "Ex: 1"}
+                placeholder={unidade === "peso_kg" ? "Ex: 1,500" : unidade === "cento" ? "Ex: 50" : "Ex: 1"}
               />
+              {unidade === "cento" && qtd && qtd > 0 && (
+                <p className="text-[10px] text-gray-500 mt-1">
+                  {Math.round(qtd)} un. = {(qtd / 100).toFixed(2)} cento(s)
+                </p>
+              )}
             </div>
             <div>
               <label className="label">{labelPreco(unidade)}</label>
@@ -302,7 +312,7 @@ function ItemDisponivel({
   onVendido,
 }: ItemDisponivelProps) {
   const router = useRouter();
-  const [painel, setPainel] = useState<"venda" | "baixa" | null>(null);
+  const [painel, setPainel] = useState<"venda" | "baixa" | "excluir" | null>(null);
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [, startTransition] = useTransition();
@@ -323,7 +333,7 @@ function ItemDisponivel({
   const [observacao, setObservacao] = useState("");
   const [dataBaixa, setDataBaixa] = useState(hoje());
 
-  function abrir(qual: "venda" | "baixa") {
+  function abrir(qual: "venda" | "baixa" | "excluir") {
     setErro("");
     setPainel((atual) => (atual === qual ? null : qual));
     if (qual === "venda") onAbrirVenda();
@@ -382,7 +392,6 @@ function ItemDisponivel({
   }
 
   function excluir() {
-    if (!window.confirm(`Excluir "${item.nome_produto}" da vitrine? Use só para cadastro feito por engano.`)) return;
     void executar(() => excluirItemVitrineAction(item.id));
   }
 
@@ -397,7 +406,7 @@ function ItemDisponivel({
           </p>
         </div>
         <span className="text-sm font-bold text-emerald-700 whitespace-nowrap">{formatCurrency(Number(item.valor))}</span>
-        <button type="button" onClick={excluir} disabled={salvando} aria-label="Excluir"
+        <button type="button" onClick={() => abrir("excluir")} disabled={salvando} aria-label="Excluir"
           className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors">
           <Trash2 size={14} />
         </button>
@@ -472,6 +481,19 @@ function ItemDisponivel({
         </div>
       )}
 
+      {painel === "excluir" && (
+        <ConfirmacaoInline
+          titulo={`Excluir ${item.nome_produto} da vitrine?`}
+          descricao="Use só para um cadastro feito por engano: o bolo some da vitrine e do relatório. Se ele não foi vendido, use Não vendido."
+          rotuloConfirmar="Sim, excluir"
+          rotuloProcessando="Excluindo..."
+          processando={salvando}
+          erro={erro}
+          onConfirmar={excluir}
+          onVoltar={() => { setPainel(null); setErro(""); }}
+        />
+      )}
+
       {painel === "baixa" && (
         <div className="border-t border-gray-100 pt-3 space-y-3">
           <div>
@@ -498,7 +520,7 @@ function ItemDisponivel({
         </div>
       )}
 
-      {erro && <p className="text-sm text-red-600">{erro}</p>}
+      {erro && painel !== "excluir" && <p className="text-sm text-red-600">{erro}</p>}
     </div>
   );
 }
@@ -510,19 +532,17 @@ function ItemBaixado({ item }: { item: ItemVitrineComPedido }) {
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [, startTransition] = useTransition();
+  const [confirmando, setConfirmando] = useState(false);
   const pedido = item.pedidos ?? null;
   const vendido = item.status === "vendido";
 
   async function desfazer() {
-    const pergunta = vendido
-      ? "Desfazer esta venda? O pedido será apagado e o bolo volta para a vitrine."
-      : "Voltar este bolo para a vitrine?";
-    if (!window.confirm(pergunta)) return;
     setErro("");
     setSalvando(true);
     try {
       const result = vendido ? await desfazerVendaVitrineAction(item.id) : await desfazerNaoVendidoAction(item.id);
       if (result.error) return setErro(result.error);
+      setConfirmando(false);
       startTransition(() => router.refresh());
     } catch (e) {
       setErro(mensagemErro(e));
@@ -565,14 +585,30 @@ function ItemBaixado({ item }: { item: ItemVitrineComPedido }) {
             <ExternalLink size={12} /> Abrir pedido
           </Link>
         )}
-        {podeDesfazer && (
-          <button type="button" onClick={() => void desfazer()} disabled={salvando}
+        {podeDesfazer && !confirmando && (
+          <button type="button" onClick={() => { setConfirmando(true); setErro(""); }} disabled={salvando}
             className="text-xs text-gray-500 font-medium flex items-center gap-1 hover:text-gray-700">
             <Undo2 size={12} /> {vendido ? "Desfazer venda" : "Voltar para a vitrine"}
           </button>
         )}
       </div>
-      {erro && <p className="text-xs text-red-600">{erro}</p>}
+      {confirmando && (
+        <ConfirmacaoInline
+          titulo={vendido ? "Desfazer esta venda?" : "Voltar este bolo para a vitrine?"}
+          descricao={
+            vendido
+              ? `O pedido de ${pedido?.clientes?.nome ?? "cliente"} será apagado e o bolo volta a ficar disponível.`
+              : "A baixa como não vendido é desfeita e o bolo volta a ficar disponível."
+          }
+          rotuloConfirmar={vendido ? "Sim, desfazer" : "Sim, voltar"}
+          rotuloProcessando={vendido ? "Desfazendo..." : "Voltando..."}
+          processando={salvando}
+          erro={erro}
+          onConfirmar={() => void desfazer()}
+          onVoltar={() => { setConfirmando(false); setErro(""); }}
+        />
+      )}
+      {erro && !confirmando && <p className="text-xs text-red-600">{erro}</p>}
     </div>
   );
 }

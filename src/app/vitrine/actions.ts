@@ -130,9 +130,11 @@ export async function venderItemVitrineAction(
 
   // Reserva o bolo antes de tudo: o filtro por "disponivel" faz o segundo
   // toque (ou outro celular vendendo o mesmo bolo) não encontrar nada.
+  // `data_baixa` é o dia em que a venda foi feita; a data de entrega fica no
+  // pedido — uma venda para entregar daqui a uma semana é venda de hoje.
   const { data: reservados, error: erroReserva } = await supabase
     .from("vitrine")
-    .update({ status: "vendido", data_baixa: data.dataEntrega })
+    .update({ status: "vendido", data_baixa: hoje() })
     .eq("id", itemId)
     .eq("status", "disponivel")
     .select("*");
