@@ -251,6 +251,15 @@ export async function excluirPedidoAction(
     }
   }
 
+  // Venda de pronta entrega apagada: o bolo volta para a vitrine em vez de
+  // ficar como vendido sem comprador.
+  await supabase
+    .from("vitrine")
+    .update({ status: "disponivel", pedido_id: null, data_baixa: null })
+    .eq("pedido_id", pedidoId);
+  revalidatePath("/vitrine");
+  revalidatePath("/vitrine/relatorio");
+
   await supabase.from("itens_pedido").delete().eq("pedido_id", pedidoId);
   await supabase.from("imagens_pedido").delete().eq("pedido_id", pedidoId);
   await supabase.from("toppers_pedido").delete().eq("pedido_id", pedidoId);

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { FabPedido } from "./FabPedido";
 import { sair } from "@/app/login/actions";
 
-const COMERCIAL_PATHS = ["/pedidos", "/clientes", "/produtos", "/toppers"];
+const COMERCIAL_PATHS = ["/pedidos", "/vitrine", "/clientes", "/produtos", "/toppers"];
 
 const NAV_LEFT = [
   { href: "/", label: "Início", icon: LayoutDashboard },

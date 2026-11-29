@@ -42,6 +42,14 @@ export async function cancelarPedidoAction(
 
   if (error) return { error: mensagemErro(error) };
 
+  // Venda de pronta entrega cancelada: o bolo não saiu, volta para a vitrine.
+  await supabase
+    .from("vitrine")
+    .update({ status: "disponivel", pedido_id: null, data_baixa: null })
+    .eq("pedido_id", pedidoId);
+  revalidatePath("/vitrine");
+  revalidatePath("/vitrine/relatorio");
+
   revalidatePath(`/pedidos/${pedidoId}`);
   revalidatePath("/pedidos");
   // O pedido cancelado sai da tela de Toppers; sem esta linha ele continuaria

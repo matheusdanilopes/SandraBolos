@@ -3,6 +3,7 @@ import Link from "next/link";
 import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { formatDate, formatPhone } from "@/lib/utils";
 import { StatusBadge } from "@/components/StatusBadge";
+import { ProntaEntregaBadge } from "@/components/ProntaEntregaBadge";
 import { TIPO_LABELS, type Pedido } from "@/types/database";
 import { Edit, Phone, ShoppingBag } from "lucide-react";
 import { houveErroDeConexao } from "@/lib/erros";
@@ -59,6 +60,7 @@ export default async function ClienteDetailPage(props: { params: Promise<{ id: s
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-sm font-medium">{TIPO_LABELS[p.tipo]}</span>
                   <StatusBadge status={p.status} />
+                  {p.pronta_entrega && <ProntaEntregaBadge />}
                 </div>
                 <p className="text-xs text-gray-500 mt-1">Entrega: {formatDate(p.data_entrega)}</p>
                 {p.descricao && <p className="text-xs text-gray-400 mt-0.5 truncate">{p.descricao}</p>}

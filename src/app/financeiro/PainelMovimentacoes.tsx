@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Store, ClipboardList } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import type { CustoComCategoria, CategoriaCusto } from "@/types/database";
 import type { PeriodoRange } from "@/lib/periodo";
@@ -10,6 +10,13 @@ import { Chip, ListaFinanceira, type LinhaFinanceira } from "./ListaFinanceira";
 import { CustosSection, type ResumoToppers } from "./CustosSection";
 
 export type Aba = "entregas" | "receber" | "previsto" | "custos" | "cancelados";
+
+/** De onde veio a entrega: encomenda ou bolo da vitrine. */
+type Origem = "todas" | "encomenda" | "pronta_entrega";
+
+function somarLinhas(linhas: LinhaFinanceira[]): number {
+  return linhas.reduce((acc, l) => acc + (l.valor ?? 0), 0);
+}
 
 interface Props {
   abaInicial: Aba;
@@ -47,8 +54,22 @@ export function PainelMovimentacoes({
 }: Props) {
   const [aba, setAba] = useState<Aba>(abaInicial);
   const [soSemValor, setSoSemValor] = useState(false);
+  const [origem, setOrigem] = useState<Origem>("todas");
+
+  // O "só sem valor" é da lista anterior: numa origem sem pendências ele
+  // deixaria a lista vazia e o botão para desligá-lo escondido.
+  function trocarOrigem(nova: Origem) {
+    setOrigem(nova);
+    setSoSemValor(false);
+  }
 
   const entregasSemValor = entregas.linhas.filter((l) => l.valor == null);
+  const entregasEncomenda = entregas.linhas.filter((l) => !l.prontaEntrega);
+  const entregasProntaEntrega = entregas.linhas.filter((l) => l.prontaEntrega);
+  const entregasDaOrigem =
+    origem === "encomenda" ? entregasEncomenda : origem === "pronta_entrega" ? entregasProntaEntrega : entregas.linhas;
+  const semValorDaOrigem = entregasDaOrigem.filter((l) => l.valor == null);
+  const entregasVisiveis = soSemValor ? semValorDaOrigem : entregasDaOrigem;
   const receberSemValor = aReceber.linhas.filter((l) => l.valor == null).length;
 
   const abas: { id: Aba; rotulo: string; valor: string; cor: string; alerta?: boolean }[] = [
@@ -120,15 +141,51 @@ export function PainelMovimentacoes({
               {entregas.linhas.length} entrega{entregas.linhas.length !== 1 ? "s" : ""} em {periodo.label}
             </Resumo>
 
-            {entregasSemValor.length > 0 && (
+            {/* Totalizador por origem: quanto veio de encomenda e quanto da vitrine. */}
+            <div className="grid grid-cols-2 gap-2">
+              <TotalOrigem
+                ativo={origem === "encomenda"}
+                onClick={() => trocarOrigem(origem === "encomenda" ? "todas" : "encomenda")}
+                icone={<ClipboardList size={12} />}
+                rotulo="Encomendas"
+                quantidade={entregasEncomenda.length}
+                total={somarLinhas(entregasEncomenda)}
+              />
+              <TotalOrigem
+                ativo={origem === "pronta_entrega"}
+                onClick={() => trocarOrigem(origem === "pronta_entrega" ? "todas" : "pronta_entrega")}
+                icone={<Store size={12} />}
+                rotulo="Pronta entrega"
+                quantidade={entregasProntaEntrega.length}
+                total={somarLinhas(entregasProntaEntrega)}
+              />
+            </div>
+
+            {/* Os próprios cartões filtram; aqui só a indicação e a volta para todas. */}
+            {origem !== "todas" && (
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-gray-600">
+                  Mostrando só {origem === "encomenda" ? "encomendas" : "pronta entrega"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => trocarOrigem("todas")}
+                  className="font-medium text-brand-600 hover:text-brand-700"
+                >
+                  Ver todas
+                </button>
+              </div>
+            )}
+
+            {semValorDaOrigem.length > 0 && (
               <div className="space-y-2">
                 <div className="flex gap-1.5">
                   <Chip ativo={!soSemValor} onClick={() => setSoSemValor(false)}>
-                    Todas
+                    Com e sem valor
                   </Chip>
                   <Chip ativo={soSemValor} onClick={() => setSoSemValor(true)} alerta>
                     <AlertCircle size={11} />
-                    {entregasSemValor.length} sem valor
+                    {semValorDaOrigem.length} sem valor
                   </Chip>
                 </div>
                 {/* Receita que existiu e não foi contada: a receita e o ticket ficam menores que o real. */}
@@ -142,8 +199,8 @@ export function PainelMovimentacoes({
             )}
 
             <ListaFinanceira
-              key={soSemValor ? "sem-valor" : "todas"}
-              linhas={soSemValor ? entregasSemValor : entregas.linhas}
+              key={`${origem}-${soSemValor ? "sem-valor" : "todas"}`}
+              linhas={entregasVisiveis}
               corValor="text-emerald-600"
               mostrarSinal
               vazio={`Nenhuma entrega em ${periodo.label}.`}
@@ -225,6 +282,43 @@ export function PainelMovimentacoes({
         )}
       </div>
     </section>
+  );
+}
+
+/** Total de uma origem; tocar filtra a lista por ela (tocar de novo volta a todas). */
+function TotalOrigem({
+  ativo,
+  onClick,
+  icone,
+  rotulo,
+  quantidade,
+  total,
+}: {
+  ativo: boolean;
+  onClick: () => void;
+  icone: ReactNode;
+  rotulo: string;
+  quantidade: number;
+  total: number;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={ativo}
+      className={`text-left rounded-lg border px-3 py-2 transition-colors duration-200 ${
+        ativo ? "border-emerald-300 bg-emerald-50" : "border-gray-200 bg-white hover:bg-gray-50"
+      }`}
+    >
+      <span className="flex items-center gap-1 text-[11px] font-medium text-gray-500">
+        {icone}
+        {rotulo}
+      </span>
+      <span className="block text-sm font-bold text-emerald-700 tabular-nums">{formatCurrency(total)}</span>
+      <span className="block text-[11px] text-gray-400">
+        {quantidade} entrega{quantidade !== 1 ? "s" : ""}
+      </span>
+    </button>
   );
 }
 

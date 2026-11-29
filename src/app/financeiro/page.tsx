@@ -72,6 +72,7 @@ function linhaDoPedido(
     detalhe: [TIPO_LABELS[p.tipo], formatDate(p.data_entrega), ...extra].join(" · "),
     valor,
     semValor,
+    prontaEntrega: !!p.pronta_entrega,
   };
 }
 
@@ -88,7 +89,7 @@ export default async function FinanceiroPage() {
     await Promise.all([
       supabase
         .from("pedidos")
-        .select("data_entrega, valor_cobrado, valor_calculado, preco_corrigido, valor_brinde, topper, toppers_pedido(valor), itens_pedido(valor_total), tipo, id, nome_cliente, created_at, clientes(nome)")
+        .select("data_entrega, valor_cobrado, valor_calculado, preco_corrigido, valor_brinde, topper, toppers_pedido(valor), itens_pedido(valor_total), tipo, id, nome_cliente, pronta_entrega, created_at, clientes(nome)")
         .eq("status", "entregue")
         .gte("data_entrega", periodo.inicio)
         .lte("data_entrega", periodo.fim)

@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShoppingBag, Users, Package, Sparkles } from "lucide-react";
+import { ShoppingBag, Users, Package, Sparkles, Store } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const TABS = [
   { href: "/pedidos", label: "Pedidos", icon: ShoppingBag },
+  { href: "/vitrine", label: "Vitrine", icon: Store },
   { href: "/clientes", label: "Clientes", icon: Users },
   { href: "/produtos", label: "Produtos", icon: Package },
   { href: "/toppers", label: "Toppers", icon: Sparkles },
 ];
 
-const COMERCIAL_PREFIXES = ["/pedidos", "/clientes", "/produtos", "/toppers"];
+const COMERCIAL_PREFIXES = ["/pedidos", "/vitrine", "/clientes", "/produtos", "/toppers"];
 
 export function ComercialTabs() {
   const pathname = usePathname();

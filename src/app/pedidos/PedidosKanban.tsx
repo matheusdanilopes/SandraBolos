@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { ProntaEntregaBadge } from "@/components/ProntaEntregaBadge";
 import { format, isToday, isTomorrow, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
@@ -446,6 +447,11 @@ function TicketCard({
           )}
         >
           {getNomeDisplay(pedido)}
+          {pedido.pronta_entrega && (
+            <span className="block mt-1">
+              <ProntaEntregaBadge />
+            </span>
+          )}
         </span>
         <span className="text-[9px] font-mono text-gray-300 flex-shrink-0 pt-0.5">
           {pedidoNumero(pedido.created_at, pedido.id)}

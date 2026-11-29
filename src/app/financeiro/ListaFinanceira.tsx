@@ -16,6 +16,8 @@ export interface LinhaFinanceira {
   valor: number | null;
   /** O que aparece no lugar do valor quando ele não foi registrado. */
   semValor: string;
+  /** Venda de bolo da vitrine, não encomenda. */
+  prontaEntrega?: boolean;
 }
 
 const INICIAL = 6;
@@ -90,7 +92,14 @@ export function ListaFinanceira({ linhas, corValor, mostrarSinal = false, vazio 
                     <AlertCircle size={14} className="text-orange-400 mt-0.5 flex-shrink-0" />
                   ))}
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-gray-800 truncate">{linha.titulo}</p>
+                  <p className="text-sm font-medium text-gray-800 truncate">
+                    {linha.titulo}
+                    {linha.prontaEntrega && (
+                      <span className="ml-1.5 align-middle inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-teal-100 text-teal-800">
+                        Pronta entrega
+                      </span>
+                    )}
+                  </p>
                   <p className="text-xs text-gray-400">{linha.detalhe}</p>
                 </div>
               </div>
