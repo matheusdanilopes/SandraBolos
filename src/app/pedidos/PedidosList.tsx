@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Search, X, ChevronRight, Calendar, FileEdit, Trash2, LayoutList, CalendarDays, Kanban } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { AlertaBadge } from "@/components/AlertaBadge";
+import { ProntaEntregaBadge } from "@/components/ProntaEntregaBadge";
 import { cn, formatDate, isEntregaHoje, isEntregaSemana, pedidoAlerta } from "@/lib/utils";
 import { TIPO_LABELS, STATUS_LABELS, type PedidoComCliente, type StatusPedido } from "@/types/database";
 import { excluirPedidoAction } from "./actions";
@@ -332,6 +333,7 @@ export function PedidosList({
                             {getNomeDisplay(pedido)}
                           </span>
                           <StatusBadge status={pedido.status} />
+                          {pedido.pronta_entrega && <ProntaEntregaBadge />}
                           {!isRascunho && !isCancelado && (
                             <AlertaBadge
                               dataEntrega={pedido.data_entrega}

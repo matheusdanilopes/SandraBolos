@@ -31,6 +31,8 @@ export interface Pedido {
   valor_brinde: number | null;
   hora_entrega: string | null;
   hora_retirada: string | null;
+  /** Venda de bolo da vitrine (já pronto), não encomenda. */
+  pronta_entrega: boolean;
   created_at: string;
 }
 
@@ -181,6 +183,51 @@ export interface ItemPedido {
   created_at: string;
 }
 
+export type StatusVitrine = "disponivel" | "vendido" | "nao_vendido";
+export type MotivoNaoVendido = "descarte" | "doacao" | "consumo" | "outro";
+
+/** Bolo feito para pronta entrega — um registro por bolo. */
+export interface ItemVitrine {
+  id: string;
+  produto_id: string | null;
+  nome_produto: string;
+  unidade_medida: UnidadeMedida;
+  tipo: TipoPedido;
+  quantidade: number;
+  preco_unitario: number;
+  valor: number;
+  data_producao: string;
+  status: StatusVitrine;
+  /** Pedido da venda — é por ele que se sabe quem comprou. */
+  pedido_id: string | null;
+  data_baixa: string | null;
+  motivo: MotivoNaoVendido | null;
+  observacao: string | null;
+  created_at: string;
+}
+
+export interface ItemVitrineComPedido extends ItemVitrine {
+  pedidos?: {
+    id: string;
+    status: StatusPedido;
+    valor_cobrado: number | null;
+    clientes: { nome: string } | null;
+  } | null;
+}
+
+export const STATUS_VITRINE_LABELS: Record<StatusVitrine, string> = {
+  disponivel: "Disponível",
+  vendido: "Vendido",
+  nao_vendido: "Não vendido",
+};
+
+export const MOTIVO_LABELS: Record<MotivoNaoVendido, string> = {
+  descarte: "Descarte",
+  doacao: "Doação",
+  consumo: "Consumo próprio",
+  outro: "Outro",
+};
+
 export interface CategoriaCusto {
   id: string;
   nome: string;
@@ -247,6 +294,7 @@ export type Database = {
           valor_brinde: number | null
           hora_entrega: string | null
           hora_retirada: string | null
+          pronta_entrega: boolean
           created_at: string
         }
         Insert: {
@@ -268,6 +316,7 @@ export type Database = {
           valor_brinde?: number | null
           hora_entrega?: string | null
           hora_retirada?: string | null
+          pronta_entrega?: boolean
           created_at?: string
         }
         Update: {
@@ -289,6 +338,7 @@ export type Database = {
           valor_brinde?: number | null
           hora_entrega?: string | null
           hora_retirada?: string | null
+          pronta_entrega?: boolean
           created_at?: string
         }
         Relationships: [
@@ -507,6 +557,75 @@ export type Database = {
             columns: ["produto_id"]
             isOneToOne: false
             referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      vitrine: {
+        Row: {
+          id: string
+          produto_id: string | null
+          nome_produto: string
+          unidade_medida: string
+          tipo: string
+          quantidade: number
+          preco_unitario: number
+          valor: number
+          data_producao: string
+          status: string
+          pedido_id: string | null
+          data_baixa: string | null
+          motivo: string | null
+          observacao: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          produto_id?: string | null
+          nome_produto: string
+          unidade_medida: string
+          tipo?: string
+          quantidade: number
+          preco_unitario: number
+          valor: number
+          data_producao?: string
+          status?: string
+          pedido_id?: string | null
+          data_baixa?: string | null
+          motivo?: string | null
+          observacao?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          produto_id?: string | null
+          nome_produto?: string
+          unidade_medida?: string
+          tipo?: string
+          quantidade?: number
+          preco_unitario?: number
+          valor?: number
+          data_producao?: string
+          status?: string
+          pedido_id?: string | null
+          data_baixa?: string | null
+          motivo?: string | null
+          observacao?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vitrine_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vitrine_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos"
             referencedColumns: ["id"]
           }
         ]

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { StatusBadge } from "@/components/StatusBadge";
 import { AlertaBadge } from "@/components/AlertaBadge";
+import { ProntaEntregaBadge } from "@/components/ProntaEntregaBadge";
 import { formatDate, formatTime, formatPhone, calcularValorFinal, valorTopperDoPedido, formatCurrency, pedidoNumero } from "@/lib/utils";
 import { TIPO_LABELS, TOPPER_LABELS, STATUS_FLOW, type PedidoComCliente, type ItemPedido, type ProdutoComCategoria, type CategoriaProduto } from "@/types/database";
 import { Edit, CheckCircle, AlertCircle, MessageCircle, Phone, ArrowLeft, Lock, FileEdit, XCircle } from "lucide-react";
@@ -93,6 +94,7 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
               {cliente?.nome ?? pedidoTyped.nome_cliente ?? "Sem cliente"}
             </h1>
             <StatusBadge status={pedidoTyped.status} />
+            {pedidoTyped.pronta_entrega && <ProntaEntregaBadge />}
             <AlertaBadge
               dataEntrega={pedidoTyped.data_entrega}
               status={pedidoTyped.status}
