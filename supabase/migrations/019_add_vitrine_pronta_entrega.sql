@@ -11,7 +11,7 @@
 alter table pedidos add column if not exists pronta_entrega boolean not null default false;
 
 create table if not exists vitrine (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   produto_id uuid references produtos(id) on delete set null,
   -- Cópia do produto no momento do cadastro: mudar o catálogo depois não
   -- altera o que já foi produzido.
