@@ -161,26 +161,20 @@ export function PainelMovimentacoes({
               />
             </div>
 
-            <div className="flex gap-1.5 overflow-x-auto scrollbar-none">
-              <Chip ativo={origem === "todas"} onClick={() => trocarOrigem("todas")}>
-                Todas
-              </Chip>
-              <Chip ativo={origem === "encomenda"} onClick={() => trocarOrigem("encomenda")}>
-                Encomendas
-              </Chip>
-              <Chip ativo={origem === "pronta_entrega"} onClick={() => trocarOrigem("pronta_entrega")}>
-                Pronta entrega
-              </Chip>
-            </div>
-
+            {/* Os próprios cartões filtram; aqui só a indicação e a volta para todas. */}
             {origem !== "todas" && (
-              <p className="text-xs text-gray-600">
-                {entregasDaOrigem.length} entrega{entregasDaOrigem.length !== 1 ? "s" : ""} de{" "}
-                {origem === "encomenda" ? "encomenda" : "pronta entrega"} ·{" "}
-                <span className="font-semibold text-emerald-700 tabular-nums">
-                  {formatCurrency(somarLinhas(entregasDaOrigem))}
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-gray-600">
+                  Mostrando só {origem === "encomenda" ? "encomendas" : "pronta entrega"}
                 </span>
-              </p>
+                <button
+                  type="button"
+                  onClick={() => trocarOrigem("todas")}
+                  className="font-medium text-brand-600 hover:text-brand-700"
+                >
+                  Ver todas
+                </button>
+              </div>
             )}
 
             {semValorDaOrigem.length > 0 && (
