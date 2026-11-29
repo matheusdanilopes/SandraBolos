@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ImagemPedido } from "@/types/database";
 import { ImageIcon, Plus, Trash2, Eye, Upload, Download, X } from "lucide-react";
+import { ConfirmacaoInline } from "@/components/ConfirmacaoInline";
 
 const MAX_IMAGENS = 5;
 
@@ -19,6 +20,10 @@ export function ImagensSection({ pedidoId, imagens: initialImagens }: Props) {
   const [progresso, setProgresso] = useState("");
   const [error, setError] = useState("");
   const [visualizando, setVisualizando] = useState<ImagemPedido | null>(null);
+  // Imagem cuja remoção está sendo confirmada, e o erro dela (fica no quadro).
+  const [confirmandoId, setConfirmandoId] = useState<string | null>(null);
+  const [removendo, setRemovendo] = useState(false);
+  const [erroRemocao, setErroRemocao] = useState("");
 
   // A lista vem do servidor ao abrir e após cada mudança: as props da página
   // podem chegar atrasadas (cache) e não devem sobrescrever o estado.
@@ -96,19 +101,22 @@ export function ImagensSection({ pedidoId, imagens: initialImagens }: Props) {
   }
 
   async function removeImagem(id: string) {
-    if (!confirm("Remover imagem?")) return;
-    setError("");
+    setErroRemocao("");
+    setRemovendo(true);
     try {
       const res = await fetch(`/api/imagens/${id}`, { method: "DELETE" });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error ?? "Erro ao remover imagem");
+        setErroRemocao(data.error ?? "Erro ao remover imagem");
         return;
       }
       setImagens((prev) => prev.filter((i) => i.id !== id));
+      setConfirmandoId(null);
       carregarImagens();
     } catch {
-      setError("Erro de conexão ao remover imagem");
+      setErroRemocao("Erro de conexão ao remover imagem");
+    } finally {
+      setRemovendo(false);
     }
   }
 
@@ -149,7 +157,8 @@ export function ImagensSection({ pedidoId, imagens: initialImagens }: Props) {
       ) : (
         <div className="space-y-2">
           {imagens.map((img) => (
-            <div key={img.id} className="flex items-center gap-1 bg-gray-50 rounded-lg pl-3 pr-1 py-1">
+            <div key={img.id} className="space-y-2">
+            <div className="flex items-center gap-1 bg-gray-50 rounded-lg pl-3 pr-1 py-1">
               <ImageIcon size={16} className="text-gray-400 flex-shrink-0" />
               <span className="text-sm text-gray-700 flex-1 truncate">{img.nome_arquivo}</span>
               <button
@@ -160,12 +169,26 @@ export function ImagensSection({ pedidoId, imagens: initialImagens }: Props) {
                 <Eye size={20} />
               </button>
               <button
-                onClick={() => removeImagem(img.id)}
+                onClick={() => { setConfirmandoId(img.id); setErroRemocao(""); }}
+                disabled={removendo}
                 aria-label="Remover imagem"
-                className="flex items-center justify-center w-11 h-11 text-red-400 hover:text-red-600 flex-shrink-0"
+                className="flex items-center justify-center w-11 h-11 text-red-400 hover:text-red-600 flex-shrink-0 disabled:opacity-50"
               >
                 <Trash2 size={20} />
               </button>
+            </div>
+            {confirmandoId === img.id && (
+              <ConfirmacaoInline
+                titulo="Remover esta imagem?"
+                descricao={`"${img.nome_arquivo}" sai do pedido e da pasta no Drive. Não há como desfazer.`}
+                rotuloConfirmar="Sim, remover"
+                rotuloProcessando="Removendo..."
+                processando={removendo}
+                erro={erroRemocao}
+                onConfirmar={() => void removeImagem(img.id)}
+                onVoltar={() => { setConfirmandoId(null); setErroRemocao(""); }}
+              />
+            )}
             </div>
           ))}
         </div>
