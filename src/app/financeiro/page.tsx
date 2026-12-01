@@ -1,7 +1,6 @@
 import { cookies } from "next/headers";
 import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { formatCurrency, calcularValorFinal, formatDate } from "@/lib/utils";
-import { format } from "date-fns";
 import {
   TIPO_LABELS,
   STATUS_LABELS,
@@ -15,7 +14,7 @@ import { TrendingUp, TrendingDown, Wallet, ArrowRight, CalendarClock } from "luc
 import Link from "next/link";
 import type { LinhaFinanceira } from "./ListaFinanceira";
 import { PainelMovimentacoes, type Aba } from "./PainelMovimentacoes";
-import { getPeriodoRange, getMesesNoPeriodo, isValidPreset } from "@/lib/periodo";
+import { getPeriodoRange, getMesesNoPeriodo, isValidPreset, hojeISO } from "@/lib/periodo";
 import { houveErroDeConexao } from "@/lib/erros";
 import { STATUS_PREVISTOS, pedidosPrevistos, resumirPrevisto } from "@/lib/receitaFutura";
 import { AvisoConexao } from "@/components/AvisoConexao";
@@ -127,11 +126,15 @@ export default async function FinanceiroPage() {
         .order("nome"),
 
       // `pedidos(status)` traz o status do pedido dono da ficha: sem ele não dá
-      // para separar o topper de um pedido cancelado dos demais. A busca não
-      // filtra por período — ver o bloco de toppers mais abaixo.
+      // para separar o topper de um pedido cancelado dos demais.
+      // Só o que a tela usa: o que está em aberto e o que foi pago no período.
+      // Sem o filtro vinha o histórico inteiro de toppers a cada troca de mês.
       supabase
         .from("toppers_pedido")
-        .select("valor, frete, pago_fornecedor, data_pagamento, pedidos(status)"),
+        .select("valor, frete, pago_fornecedor, data_pagamento, pedidos(status)")
+        .or(
+          `pago_fornecedor.eq.false,and(data_pagamento.gte.${periodo.inicio},data_pagamento.lte.${periodo.fim})`
+        ),
     ]);
 
   const entregues = (entreguesResult.data ?? []) as unknown as PedidoComCliente[];
@@ -167,7 +170,7 @@ export default async function FinanceiroPage() {
   // ── Previsto ──────────────────────────────────────────────────────────────
   // O que entra no período se os pedidos confirmados forem entregues na data
   // marcada. Fica separado da receita: só vira receita quando é entregue.
-  const hoje = format(new Date(), "yyyy-MM-dd");
+  const hoje = hojeISO();
   const previstos = pedidosPrevistos(ativos, periodo.inicio, periodo.fim);
   const previsto = resumirPrevisto(previstos, hoje);
 
@@ -231,7 +234,7 @@ export default async function FinanceiroPage() {
   // Com um mês só, a "evolução" repetia o card de resultado; ela só aparece
   // quando há mais de um mês para comparar.
   const meses = getMesesNoPeriodo(periodo.inicio, periodo.fim);
-  const mesAtualChave = format(new Date(), "yyyy-MM");
+  const mesAtualChave = hoje.slice(0, 7);
 
   const mesesResumo = meses.map((mes) => {
     const pedidosMes = entregues.filter((p) => p.data_entrega.startsWith(mes.chave));

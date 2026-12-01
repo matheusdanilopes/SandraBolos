@@ -65,6 +65,25 @@ export function isValidPreset(v: string): v is PeriodoPreset {
   return VALID_PRESETS.has(v);
 }
 
+/** Fuso da confeitaria: o servidor (Vercel) roda em UTC. */
+const FUSO = "America/Sao_Paulo";
+
+/**
+ * Hoje no fuso de São Paulo, como data local à meia-noite.
+ *
+ * `new Date()` no servidor está em UTC: das 21h às 23h59 do último dia do mês
+ * o servidor já estava no mês seguinte enquanto o celular seguia no mês atual.
+ * O seletor mostrava um mês e a tela trazia os números do outro.
+ */
+export function hojeNoFuso(): Date {
+  return parseISO(new Intl.DateTimeFormat("en-CA", { timeZone: FUSO }).format(new Date()));
+}
+
+/** Hoje no fuso de São Paulo, em yyyy-MM-dd. */
+export function hojeISO(): string {
+  return format(hojeNoFuso(), "yyyy-MM-dd");
+}
+
 function capitalizar(texto: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
@@ -121,7 +140,7 @@ export function getPeriodoRange(
   de?: string,
   ate?: string
 ): PeriodoRange {
-  const hoje = new Date();
+  const hoje = hojeNoFuso();
 
   switch (preset) {
     case "mes_atual":

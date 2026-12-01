@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
 import {
   CalendarDays,
   Check,
@@ -19,6 +18,7 @@ import {
 } from "@/lib/periodo";
 import { setPeriodoCookie } from "@/app/actions/periodo";
 import { cn } from "@/lib/utils";
+import { usePeriodoTransicao } from "./PeriodoTransicao";
 
 interface Props {
   currentPreset: PeriodoPreset;
@@ -30,8 +30,7 @@ interface Props {
 const PRESETS_RAPIDOS = PERIODO_PRESETS.filter((p) => p.value !== "personalizado");
 
 export function PeriodoSeletor({ currentPreset, currentDe, currentAte }: Props) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const { trocando: isPending, iniciar: startTransition } = usePeriodoTransicao();
   const [preset, setPreset] = useState<PeriodoPreset>(currentPreset);
   const [de, setDe] = useState(currentDe ?? "");
   const [ate, setAte] = useState(currentAte ?? "");
@@ -61,9 +60,11 @@ export function PeriodoSeletor({ currentPreset, currentDe, currentAte }: Props) 
     setDe(novoDe ?? "");
     setAte(novoAte ?? "");
     setAberto(false);
+    // Gravar o cookie numa server action já faz o Next renderizar a página de
+    // novo com o período novo, na mesma resposta. O `router.refresh()` que
+    // vinha depois repetia tudo — todas as consultas da tela rodavam duas vezes.
     startTransition(async () => {
       await setPeriodoCookie(novoPreset, novoDe, novoAte);
-      router.refresh();
     });
   }
 

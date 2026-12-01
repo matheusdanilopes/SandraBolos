@@ -52,9 +52,19 @@ export function PainelMovimentacoes({
   custos,
   cancelados,
 }: Props) {
-  const [aba, setAba] = useState<Aba>(abaInicial);
+  const [abaEscolhida, setAba] = useState<Aba>(abaInicial);
   const [soSemValor, setSoSemValor] = useState(false);
   const [origem, setOrigem] = useState<Origem>("todas");
+
+  // Trocar de mês não remonta o painel: os filtros do mês anterior (origem,
+  // "só sem valor") seguiam ligados e escondiam linhas do mês novo.
+  const chavePeriodo = `${periodo.inicio}_${periodo.fim}`;
+  const [periodoAnterior, setPeriodoAnterior] = useState(chavePeriodo);
+  if (periodoAnterior !== chavePeriodo) {
+    setPeriodoAnterior(chavePeriodo);
+    setOrigem("todas");
+    setSoSemValor(false);
+  }
 
   // O "só sem valor" é da lista anterior: numa origem sem pendências ele
   // deixaria a lista vazia e o botão para desligá-lo escondido.
@@ -101,6 +111,11 @@ export function PainelMovimentacoes({
     });
   }
 
+  // A aba escolhida some num mês sem previsto ou sem cancelados; continuar nela
+  // deixava o painel do mês novo sem nenhuma aba marcada. Cai na aba que o
+  // servidor sugere para o período.
+  const aba = abas.some((a) => a.id === abaEscolhida) ? abaEscolhida : abaInicial;
+
   return (
     <section className="card overflow-hidden" aria-label="Movimentações">
       <div role="tablist" className="flex overflow-x-auto scrollbar-none border-b border-gray-100 bg-gray-50/60">
@@ -134,7 +149,15 @@ export function PainelMovimentacoes({
         })}
       </div>
 
-      <div role="tabpanel" id={`painel-${aba}`} aria-labelledby={`aba-${aba}`} className="p-4 space-y-3">
+      {/* A chave do período remonta as listas: o "ver mais" e o formulário de
+          custo (com a data do mês anterior) não passam para o mês novo. */}
+      <div
+        key={chavePeriodo}
+        role="tabpanel"
+        id={`painel-${aba}`}
+        aria-labelledby={`aba-${aba}`}
+        className="p-4 space-y-3"
+      >
         {aba === "entregas" && (
           <>
             <Resumo>
