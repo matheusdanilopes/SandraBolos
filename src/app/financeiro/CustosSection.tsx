@@ -6,7 +6,7 @@ import { Plus, X, ChevronUp, AlertTriangle, Sparkles, ArrowRight } from "lucide-
 import { adicionarCustoAction, excluirCustoAction } from "./actions";
 import { formatDate, formatCurrency } from "@/lib/utils";
 import type { CustoComCategoria, CategoriaCusto } from "@/types/database";
-import type { PeriodoRange } from "@/lib/periodo";
+import { hojeISO, type PeriodoRange } from "@/lib/periodo";
 import { Chip, useCorte } from "./ListaFinanceira";
 
 const BADGE_COLORS = [
@@ -26,10 +26,6 @@ function badgeColor(nome: string) {
   return BADGE_COLORS[hash % BADGE_COLORS.length];
 }
 
-function todayISO() {
-  return new Date().toISOString().slice(0, 10);
-}
-
 /**
  * Data que o formulário abre preenchida.
  *
@@ -39,7 +35,7 @@ function todayISO() {
  * último dia do período, que é onde o lançamento vai aparecer.
  */
 function dataInicial(periodo: PeriodoRange) {
-  const hoje = todayISO();
+  const hoje = hojeISO();
   return hoje >= periodo.inicio && hoje <= periodo.fim ? hoje : periodo.fim;
 }
 
