@@ -5,7 +5,7 @@ import { Navbar } from "./Navbar";
 import { PeriodoBar } from "./PeriodoBar";
 import { ComercialTabs } from "./ComercialTabs";
 import { InstalarApp } from "./InstalarApp";
-import { PeriodoTransicaoProvider, usePeriodoTransicao } from "./PeriodoTransicao";
+import { PeriodoTransicaoProvider, usePeriodoFiltro } from "./PeriodoTransicao";
 import type { PeriodoPreset } from "@/lib/periodo";
 
 // Páginas sem a navegação e o convite de instalação do app (cardápio dos clientes e login)
@@ -26,10 +26,10 @@ export function AppShell({ preset, de, ate, children }: Props) {
   }
 
   return (
-    <PeriodoTransicaoProvider>
+    <PeriodoTransicaoProvider preset={preset} de={de} ate={ate}>
       <div className="min-h-screen flex flex-col">
         <Navbar />
-        <PeriodoBar preset={preset} de={de} ate={ate} />
+        <PeriodoBar />
         <ComercialTabs />
         <Conteudo>{children}</Conteudo>
       </div>
@@ -40,7 +40,7 @@ export function AppShell({ preset, de, ate, children }: Props) {
 
 /** Enquanto o período troca, o conteúdo antigo fica esmaecido e sem toque. */
 function Conteudo({ children }: { children: React.ReactNode }) {
-  const { trocando } = usePeriodoTransicao();
+  const { trocando } = usePeriodoFiltro();
   return (
     <main
       aria-busy={trocando}

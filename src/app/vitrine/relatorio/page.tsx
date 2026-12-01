@@ -110,7 +110,7 @@ export default async function RelatorioVitrinePage() {
       </div>
 
       <div className="card px-3 py-2">
-        <PeriodoSeletor currentPreset={preset} currentDe={de} currentAte={ate} />
+        <PeriodoSeletor />
       </div>
 
       {isErroDeConexao(error) && <AvisoConexao detalhe="O relatório pode estar incompleto." />}

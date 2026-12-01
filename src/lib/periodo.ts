@@ -184,7 +184,7 @@ export function deslocarPeriodo(
   inicio: string,
   fim: string,
   delta: number
-): { preset: PeriodoPreset; de?: string; ate?: string } | null {
+): SelecaoPeriodo | null {
   if (!isRangeDeMesesInteiros(inicio, fim)) return null;
 
   const meses = differenceInCalendarMonths(parseISO(fim), parseISO(inicio)) + 1;
@@ -195,14 +195,34 @@ export function deslocarPeriodo(
   );
   const novoFim = format(endOfMonth(addMonths(parseISO(fim), passo)), "yyyy-MM-dd");
 
-  // Se o destino for exatamente um preset (ex.: voltar para o mês atual), usa o
-  // preset — assim o período continua se atualizando sozinho com o passar dos dias.
+  return selecaoDoRange(novoInicio, novoFim);
+}
+
+/** O que gravar no filtro para um range de datas (yyyy-MM-dd). */
+export interface SelecaoPeriodo {
+  preset: PeriodoPreset;
+  de?: string;
+  ate?: string;
+}
+
+/**
+ * Se o range for exatamente um preset (ex.: o mês atual), usa o preset — assim
+ * o período continua se atualizando sozinho com o passar dos dias.
+ */
+function selecaoDoRange(inicio: string, fim: string): SelecaoPeriodo {
   for (const preset of PRESETS_DE_MESES) {
     const range = getPeriodoRange(preset);
-    if (range.inicio === novoInicio && range.fim === novoFim) return { preset };
+    if (range.inicio === inicio && range.fim === fim) return { preset };
   }
+  return { preset: "personalizado", de: inicio, ate: fim };
+}
 
-  return { preset: "personalizado", de: novoInicio, ate: novoFim };
+/** Filtro de um mês inteiro: o mês que contém `data`. */
+export function selecaoDoMes(data: Date): SelecaoPeriodo {
+  return selecaoDoRange(
+    format(startOfMonth(data), "yyyy-MM-dd"),
+    format(endOfMonth(data), "yyyy-MM-dd")
+  );
 }
 
 /** Retorna lista de meses (mais recente primeiro) dentro de um range. */
