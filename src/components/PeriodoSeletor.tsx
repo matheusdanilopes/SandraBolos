@@ -11,37 +11,24 @@ import {
 } from "lucide-react";
 import {
   PERIODO_PRESETS,
-  getPeriodoRange,
   deslocarPeriodo,
   isRangeDeMesesInteiros,
   type PeriodoPreset,
 } from "@/lib/periodo";
-import { setPeriodoCookie } from "@/app/actions/periodo";
 import { cn } from "@/lib/utils";
-import { usePeriodoTransicao } from "./PeriodoTransicao";
-
-interface Props {
-  currentPreset: PeriodoPreset;
-  currentDe?: string;
-  currentAte?: string;
-}
+import { usePeriodoFiltro } from "./PeriodoTransicao";
 
 // "Personalizado" tem seção própria no painel, com os campos de data.
 const PRESETS_RAPIDOS = PERIODO_PRESETS.filter((p) => p.value !== "personalizado");
 
-export function PeriodoSeletor({ currentPreset, currentDe, currentAte }: Props) {
-  const { trocando: isPending, iniciar: startTransition } = usePeriodoTransicao();
-  const [preset, setPreset] = useState<PeriodoPreset>(currentPreset);
-  const [de, setDe] = useState(currentDe ?? "");
-  const [ate, setAte] = useState(currentAte ?? "");
+export function PeriodoSeletor() {
+  // O filtro aplicado vem do contexto: o calendário da Dashboard também o muda.
+  const { selecao, periodo, trocando: isPending, aplicar: aplicarFiltro } = usePeriodoFiltro();
+  const preset = selecao.preset;
+  // Rascunho das datas do "personalizado"; só vira filtro em "Aplicar datas".
+  const [de, setDe] = useState("");
+  const [ate, setAte] = useState("");
   const [aberto, setAberto] = useState(false);
-
-  // Sync when server re-renders with updated cookie values
-  useEffect(() => {
-    setPreset(currentPreset);
-    setDe(currentDe ?? "");
-    setAte(currentAte ?? "");
-  }, [currentPreset, currentDe, currentAte]);
 
   useEffect(() => {
     if (!aberto) return;
@@ -52,28 +39,19 @@ export function PeriodoSeletor({ currentPreset, currentDe, currentAte }: Props) 
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [aberto]);
 
-  const periodo = getPeriodoRange(preset, de || undefined, ate || undefined);
   const podeNavegar = isRangeDeMesesInteiros(periodo.inicio, periodo.fim);
 
   function aplicar(novoPreset: PeriodoPreset, novoDe?: string, novoAte?: string) {
-    setPreset(novoPreset);
-    setDe(novoDe ?? "");
-    setAte(novoAte ?? "");
     setAberto(false);
-    // Gravar o cookie numa server action já faz o Next renderizar a página de
-    // novo com o período novo, na mesma resposta. O `router.refresh()` que
-    // vinha depois repetia tudo — todas as consultas da tela rodavam duas vezes.
-    startTransition(async () => {
-      await setPeriodoCookie(novoPreset, novoDe, novoAte);
-    });
+    aplicarFiltro({ preset: novoPreset, de: novoDe, ate: novoAte });
   }
 
   function alternarPainel() {
     // Ao abrir, já deixa os campos de data preenchidos com o período atual —
     // assim dá para ajustar só uma das pontas.
     if (!aberto) {
-      if (!de) setDe(periodo.inicio);
-      if (!ate) setAte(periodo.fim);
+      setDe(periodo.inicio);
+      setAte(periodo.fim);
     }
     setAberto((v) => !v);
   }

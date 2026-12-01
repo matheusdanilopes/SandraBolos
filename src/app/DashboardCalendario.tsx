@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import { format, isSameDay, isSameMonth, isToday } from "date-fns";
+import { format, isSameDay, isSameMonth, isToday, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
@@ -21,6 +21,8 @@ import {
   type CalView,
 } from "@/lib/calendario";
 import { StatusBadge } from "@/components/StatusBadge";
+import { usePeriodoFiltro } from "@/components/PeriodoTransicao";
+import { selecaoDoMes, type PeriodoRange } from "@/lib/periodo";
 
 const STATUS_ORDEM: StatusPedido[] = [
   "rascunho",
@@ -53,11 +55,49 @@ interface Props {
   pedidos: PedidoCalendario[];
 }
 
+function dentroDoPeriodo(data: Date, periodo: PeriodoRange): boolean {
+  const dia = chaveDia(data);
+  return dia >= periodo.inicio && dia <= periodo.fim;
+}
+
+/**
+ * Onde o calendário abre para um período do filtro.
+ *
+ * Com hoje dentro do período, na semana de hoje — a semana é o horizonte de
+ * trabalho da confeitaria. Num período passado ou futuro, no mês inteiro do
+ * começo do período.
+ */
+function aberturaDoPeriodo(periodo: PeriodoRange): { data: Date; view: CalView } {
+  const hoje = new Date();
+  if (dentroDoPeriodo(hoje, periodo)) return { data: hoje, view: "semana" };
+  return { data: parseISO(periodo.inicio), view: "mes" };
+}
+
+/**
+ * Agenda da Dashboard, ligada ao filtro de período da barra superior: o filtro
+ * leva o calendário para o período escolhido e, quando as setas do calendário
+ * saem do período, o filtro passa para o mês em que ele chegou.
+ */
 export function DashboardCalendario({ pedidos }: Props) {
-  const [currentDate, setCurrentDate] = useState(() => new Date());
-  /** A semana é o horizonte de trabalho da confeitaria — o mês fica a um toque. */
-  const [calView, setCalView] = useState<CalView>("semana");
+  const { periodo, aplicar } = usePeriodoFiltro();
+  const [currentDate, setCurrentDate] = useState(() => aberturaDoPeriodo(periodo).data);
+  const [calView, setCalView] = useState<CalView>(() => aberturaDoPeriodo(periodo).view);
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+
+  // Filtro trocado lá em cima: se a data do calendário ficou de fora, ele vai
+  // para o período novo. Quando quem trocou foi o próprio calendário, a data
+  // já está dentro e ele fica onde está.
+  const chavePeriodo = `${periodo.inicio}_${periodo.fim}`;
+  const [periodoAnterior, setPeriodoAnterior] = useState(chavePeriodo);
+  if (periodoAnterior !== chavePeriodo) {
+    setPeriodoAnterior(chavePeriodo);
+    if (!dentroDoPeriodo(currentDate, periodo)) {
+      const abertura = aberturaDoPeriodo(periodo);
+      setCurrentDate(abertura.data);
+      setCalView(abertura.view);
+      setSelectedDay(null);
+    }
+  }
 
   const pedidosPorDia = useMemo(() => agruparPorDataEntrega(pedidos), [pedidos]);
 
@@ -90,20 +130,16 @@ export function DashboardCalendario({ pedidos }: Props) {
     return { total, maxQtd, maxDia };
   }, [diasDoPeriodo, pedidosPorDia]);
 
-  const navPrev = useCallback(() => {
+  /** Vai para `destino`; fora do período, o filtro passa para o mês dele. */
+  function irPara(destino: Date) {
     setSelectedDay(null);
-    setCurrentDate((d) => navegarPeriodo(d, calView, -1));
-  }, [calView]);
+    setCurrentDate(destino);
+    if (!dentroDoPeriodo(destino, periodo)) aplicar(selecaoDoMes(destino));
+  }
 
-  const navNext = useCallback(() => {
-    setSelectedDay(null);
-    setCurrentDate((d) => navegarPeriodo(d, calView, 1));
-  }, [calView]);
-
-  const irParaHoje = useCallback(() => {
-    setSelectedDay(null);
-    setCurrentDate(new Date());
-  }, []);
+  const navPrev = () => irPara(navegarPeriodo(currentDate, calView, -1));
+  const navNext = () => irPara(navegarPeriodo(currentDate, calView, 1));
+  const irParaHoje = () => irPara(new Date());
 
   const switchView = useCallback((v: CalView) => {
     setCalView(v);
