@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { AlertCircle, Store, ClipboardList } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import { TIPOS_PAGAMENTO, TIPO_PAGAMENTO_LABELS, type TipoPagamento } from "@/lib/pagamentos";
 import type { CustoComCategoria, CategoriaCusto } from "@/types/database";
 import type { PeriodoRange } from "@/lib/periodo";
 import type { ResumoPrevisto } from "@/lib/receitaFutura";
@@ -13,6 +14,15 @@ export type Aba = "entregas" | "receber" | "previsto" | "custos" | "cancelados";
 
 /** De onde veio a entrega: encomenda ou bolo da vitrine. */
 type Origem = "todas" | "encomenda" | "pronta_entrega";
+
+/** Forma em que a entrega foi paga. "nenhuma" são as sem pagamento registrado. */
+type FiltroPagamento = "todas" | TipoPagamento | "nenhuma";
+
+function temPagamento(linha: LinhaFinanceira, filtro: FiltroPagamento): boolean {
+  if (filtro === "todas") return true;
+  const tipos = linha.tiposPagamento ?? [];
+  return filtro === "nenhuma" ? tipos.length === 0 : tipos.includes(filtro);
+}
 
 function somarLinhas(linhas: LinhaFinanceira[]): number {
   return linhas.reduce((acc, l) => acc + (l.valor ?? 0), 0);
@@ -55,6 +65,7 @@ export function PainelMovimentacoes({
   const [abaEscolhida, setAba] = useState<Aba>(abaInicial);
   const [soSemValor, setSoSemValor] = useState(false);
   const [origem, setOrigem] = useState<Origem>("todas");
+  const [pagamento, setPagamento] = useState<FiltroPagamento>("todas");
 
   // Trocar de mês não remonta o painel: os filtros do mês anterior (origem,
   // "só sem valor") seguiam ligados e escondiam linhas do mês novo.
@@ -63,6 +74,7 @@ export function PainelMovimentacoes({
   if (periodoAnterior !== chavePeriodo) {
     setPeriodoAnterior(chavePeriodo);
     setOrigem("todas");
+    setPagamento("todas");
     setSoSemValor(false);
   }
 
@@ -70,6 +82,12 @@ export function PainelMovimentacoes({
   // deixaria a lista vazia e o botão para desligá-lo escondido.
   function trocarOrigem(nova: Origem) {
     setOrigem(nova);
+    setPagamento("todas");
+    setSoSemValor(false);
+  }
+
+  function trocarPagamento(novo: FiltroPagamento) {
+    setPagamento(novo);
     setSoSemValor(false);
   }
 
@@ -78,8 +96,17 @@ export function PainelMovimentacoes({
   const entregasProntaEntrega = entregas.linhas.filter((l) => l.prontaEntrega);
   const entregasDaOrigem =
     origem === "encomenda" ? entregasEncomenda : origem === "pronta_entrega" ? entregasProntaEntrega : entregas.linhas;
-  const semValorDaOrigem = entregasDaOrigem.filter((l) => l.valor == null);
-  const entregasVisiveis = soSemValor ? semValorDaOrigem : entregasDaOrigem;
+  // Só as formas que aparecem na lista. Sem nenhum pagamento registrado o filtro
+  // teria uma opção só, então nem aparece.
+  const opcoesPagamento = [...TIPOS_PAGAMENTO, "nenhuma" as const]
+    .map((tipo) => ({ tipo, quantidade: entregasDaOrigem.filter((l) => temPagamento(l, tipo)).length }))
+    .filter((o) => o.quantidade > 0);
+  const mostrarFiltroPagamento = opcoesPagamento.some((o) => o.tipo !== "nenhuma");
+  // A forma escolhida pode sumir da lista quando um pagamento é removido.
+  const pagamentoAtivo = opcoesPagamento.some((o) => o.tipo === pagamento) ? pagamento : "todas";
+  const entregasDoPagamento = entregasDaOrigem.filter((l) => temPagamento(l, pagamentoAtivo));
+  const semValorDaOrigem = entregasDoPagamento.filter((l) => l.valor == null);
+  const entregasVisiveis = soSemValor ? semValorDaOrigem : entregasDoPagamento;
   const receberSemValor = aReceber.linhas.filter((l) => l.valor == null).length;
 
   const abas: { id: Aba; rotulo: string; valor: string; cor: string; alerta?: boolean }[] = [
@@ -200,6 +227,23 @@ export function PainelMovimentacoes({
               </div>
             )}
 
+            {mostrarFiltroPagamento && (
+              <div
+                role="group"
+                aria-label="Filtrar por forma de pagamento"
+                className="flex gap-1.5 overflow-x-auto scrollbar-none -mx-4 px-4"
+              >
+                <Chip ativo={pagamentoAtivo === "todas"} onClick={() => trocarPagamento("todas")}>
+                  Todas as formas
+                </Chip>
+                {opcoesPagamento.map((o) => (
+                  <Chip key={o.tipo} ativo={pagamentoAtivo === o.tipo} onClick={() => trocarPagamento(o.tipo)}>
+                    {o.tipo === "nenhuma" ? "Não informado" : TIPO_PAGAMENTO_LABELS[o.tipo]} · {o.quantidade}
+                  </Chip>
+                ))}
+              </div>
+            )}
+
             {semValorDaOrigem.length > 0 && (
               <div className="space-y-2">
                 <div className="flex gap-1.5">
@@ -214,15 +258,15 @@ export function PainelMovimentacoes({
                 {/* Receita que existiu e não foi contada: a receita e o ticket ficam menores que o real. */}
                 {soSemValor && (
                   <p className="text-xs text-orange-700 bg-orange-50 border border-orange-100 rounded-lg px-3 py-2">
-                    Estas entregas não têm o valor cobrado registrado, então a receita e o ticket médio
-                    estão menores do que o real. Abra cada pedido e informe o valor.
+                    Estas entregas não têm pagamento registrado, então a receita e o ticket médio
+                    estão menores do que o real. Abra cada pedido e registre o pagamento.
                   </p>
                 )}
               </div>
             )}
 
             <ListaFinanceira
-              key={`${origem}-${soSemValor ? "sem-valor" : "todas"}`}
+              key={`${origem}-${pagamentoAtivo}-${soSemValor ? "sem-valor" : "todas"}`}
               linhas={entregasVisiveis}
               corValor="text-emerald-600"
               mostrarSinal

@@ -5,14 +5,16 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { AlertaBadge } from "@/components/AlertaBadge";
 import { ProntaEntregaBadge } from "@/components/ProntaEntregaBadge";
 import { formatDate, formatTime, formatPhone, calcularValorFinal, valorTopperDoPedido, formatCurrency, pedidoNumero } from "@/lib/utils";
-import { TIPO_LABELS, TOPPER_LABELS, STATUS_FLOW, type PedidoComCliente, type ItemPedido, type ProdutoComCategoria, type CategoriaProduto } from "@/types/database";
+import { TIPO_LABELS, TOPPER_LABELS, STATUS_FLOW, type PedidoComCliente, type ItemPedido, type ProdutoComCategoria, type CategoriaProduto, type PagamentoPedido, type TaxaParcelamento } from "@/types/database";
 import { Edit, CheckCircle, AlertCircle, MessageCircle, Phone, ArrowLeft, Lock, FileEdit, XCircle } from "lucide-react";
 import { StatusActions } from "./StatusActions";
 import { PrecificacaoForm } from "./PrecificacaoForm";
-import { EntregaForm } from "./EntregaForm";
 import { ImagensSection } from "./ImagensSection";
 import { ItensForm } from "./ItensForm";
-import { isErroDeConexao } from "@/lib/erros";
+import { PagamentosSection } from "./PagamentosSection";
+import { descreverPagamentos, arredondar, totalPago, valorCombinado } from "@/lib/pagamentos";
+import { hojeISO } from "@/lib/periodo";
+import { erroLeituraPagamentos, isErroDeConexao } from "@/lib/erros";
 import { PainelSemConexao } from "@/components/PainelSemConexao";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +41,7 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
   // a página não somar a latência de cada ida ao banco.
   // A categoria vem junto (e a lista de categorias também) para o seletor de
   // item ter a mesma busca e os mesmos chips do lançamento do pedido.
-  const [{ data: imagens }, { data: itens }, { data: produtos }, { data: categorias }] =
+  const [{ data: imagens }, { data: itens }, { data: produtos }, { data: categorias }, pagamentosResult, { data: taxas }] =
     await Promise.all([
       supabase.from("imagens_pedido").select("*").eq("pedido_id", params.id).order("created_at"),
       supabase.from("itens_pedido").select("*").eq("pedido_id", params.id).order("created_at"),
@@ -49,6 +51,8 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
         .eq("ativo", true)
         .order("nome"),
       supabase.from("categorias_produto").select("*").eq("ativo", true).order("ordem").order("nome"),
+      supabase.from("pagamentos_pedido").select("*").eq("pedido_id", params.id).order("data").order("created_at"),
+      supabase.from("taxas_parcelamento").select("*"),
     ]);
 
   const cliente = pedidoTyped.clientes ?? null;
@@ -62,6 +66,15 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
 
   const isPago = pedidoTyped.status === "entregue" && pedidoTyped.valor_cobrado != null;
   const isEntregeSemValor = pedidoTyped.status === "entregue" && pedidoTyped.valor_cobrado == null;
+
+  const pagamentos = (pagamentosResult.data ?? []) as PagamentoPedido[];
+  const valorPedido = valorCombinado(pedidoTyped.valor_cobrado, pagamentos, valorFinal);
+  // Sem nenhum pagamento registrado (os pedidos antigos) não dá para dizer que
+  // falta receber — só que a forma não foi informada.
+  const faltaReceber =
+    isPago && pagamentos.length > 0 && valorPedido != null
+      ? Math.max(0, arredondar(valorPedido - totalPago(pagamentos)))
+      : 0;
 
   const horaLabel = pedidoTyped.hora_entrega
     ? `Entrega: ${formatDate(pedidoTyped.data_entrega)} às ${formatTime(pedidoTyped.hora_entrega)}`
@@ -144,19 +157,38 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
       )}
 
       {/* Banner de pagamento */}
-      {isPago && (
+      {isPago && faltaReceber > 0 && (
+        <div className="card p-3 bg-orange-50 border-orange-200 flex items-center gap-2.5">
+          <AlertCircle size={18} className="text-orange-400 flex-shrink-0" />
+          <div>
+            <p className="text-xs text-orange-700 font-medium">
+              Pedido entregue — falta receber {formatCurrency(faltaReceber)}
+            </p>
+            <p className="text-base font-bold text-orange-800">
+              {formatCurrency(totalPago(pagamentos))} de {formatCurrency(valorPedido)}
+            </p>
+            <p className="text-xs text-orange-700">{descreverPagamentos(pagamentos)}</p>
+          </div>
+        </div>
+      )}
+      {isPago && faltaReceber === 0 && (
         <div className="card p-3 bg-emerald-50 border-emerald-200 flex items-center gap-2.5">
           <CheckCircle size={18} className="text-emerald-500 flex-shrink-0" />
           <div>
             <p className="text-xs text-emerald-700 font-medium">Pedido entregue e pago</p>
             <p className="text-base font-bold text-emerald-800">{formatCurrency(pedidoTyped.valor_cobrado)}</p>
+            {!pagamentosResult.error && (
+              <p className="text-xs text-emerald-700">
+                {pagamentos.length > 0 ? descreverPagamentos(pagamentos) : "Forma de pagamento não informada"}
+              </p>
+            )}
           </div>
         </div>
       )}
       {isEntregeSemValor && (
         <div className="card p-3 bg-orange-50 border-orange-200 flex items-center gap-2.5">
           <AlertCircle size={18} className="text-orange-400 flex-shrink-0" />
-          <p className="text-xs text-orange-700 font-medium">Pedido entregue — registre o valor cobrado abaixo</p>
+          <p className="text-xs text-orange-700 font-medium">Pedido entregue — registre o pagamento abaixo</p>
         </div>
       )}
 
@@ -286,6 +318,7 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
           pedido={pedidoTyped}
           itens={(itens ?? []) as ItemPedido[]}
           valorTopper={(valorTopper ?? 0) + (pedidoTyped.valor_brinde ?? 0)}
+          valorPedido={valorPedido}
         />
       )}
 
@@ -297,9 +330,17 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
         </div>
       )}
 
-      {/* Entrega */}
-      {!isCancelado && pedidoTyped.status === "entregue" && (
-        <EntregaForm pedido={pedidoTyped} valorFinal={valorFinal} />
+      {/* Pagamento — em qualquer etapa, para o sinal poder entrar antes da entrega */}
+      {(!isCancelado || pagamentos.length > 0) && (
+        <PagamentosSection
+          pedidoId={pedidoTyped.id}
+          pagamentos={pagamentos}
+          valorPedido={valorPedido}
+          taxas={(taxas ?? []) as TaxaParcelamento[]}
+          hoje={hojeISO()}
+          podeAdicionar={!isCancelado}
+          erroLeitura={erroLeituraPagamentos(pagamentosResult.error)}
+        />
       )}
 
       {/* Status */}

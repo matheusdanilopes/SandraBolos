@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { mensagemErro } from "@/lib/erros";
 import { exigirSessao } from "@/lib/sessao";
+import { MAX_PARCELAS } from "@/lib/pagamentos";
+import type { TaxaParcelamento } from "@/types/database";
 
 export async function adicionarCategoriaAction(nome: string): Promise<{ error?: string }> {
   await exigirSessao();
@@ -198,5 +200,32 @@ export async function excluirFotoAction(id: string): Promise<{ error?: string }>
   }
 
   revalidarFotos();
+  return {};
+}
+
+// ─── Taxas do cartão parcelado ────────────────────────────────────────────────
+
+export async function salvarTaxasParcelamentoAction(
+  taxas: TaxaParcelamento[]
+): Promise<{ error?: string }> {
+  await exigirSessao();
+  for (const { parcelas, percentual } of taxas) {
+    if (!Number.isInteger(parcelas) || parcelas < 2 || parcelas > MAX_PARCELAS)
+      return { error: "Número de parcelas inválido" };
+    if (percentual !== null && !(percentual >= 0 && percentual <= 100))
+      return { error: `A taxa de ${parcelas}x deve ficar entre 0 e 100%` };
+  }
+
+  const supabase = createServerSupabaseClient();
+  const { error } = await supabase
+    .from("taxas_parcelamento")
+    .upsert(taxas.map(({ parcelas, percentual }) => ({ parcelas, percentual })));
+  if (error?.code === "PGRST205")
+    return { error: "O banco ainda não tem a tabela de taxas. Rode a migração 021 no SQL Editor do Supabase." };
+  if (error) return { error: mensagemErro(error) };
+
+  // As taxas são lidas em todo pedido, não só aqui.
+  revalidatePath("/configuracoes");
+  revalidatePath("/pedidos/[id]", "page");
   return {};
 }

@@ -71,6 +71,19 @@ export function mensagemErro(erro: unknown, fallback: string = MSG_GENERICA): st
   return typeof message === "string" && message.trim() ? message : fallback;
 }
 
+/**
+ * Mensagem para quando os pagamentos não puderam ser lidos. Tabela ausente quer
+ * dizer que a migration 020 ainda não rodou; o texto do PostgREST ("could not
+ * find the table") não diz o que fazer.
+ */
+export function erroLeituraPagamentos(erro: unknown): string | null {
+  if (!erro) return null;
+  if (/PGRST205|42P01|PGRST200/.test(textoDoErro(erro))) {
+    return "O banco ainda não tem a tabela de pagamentos. Rode a migração 020 no SQL Editor do Supabase.";
+  }
+  return `Não foi possível carregar os pagamentos. ${mensagemErro(erro)}`;
+}
+
 /** Algum dos resultados do Supabase falhou por rede? Usado nas páginas de leitura. */
 export function houveErroDeConexao(
   ...resultados: Array<{ error?: unknown } | null | undefined>

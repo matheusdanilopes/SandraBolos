@@ -94,6 +94,30 @@ export interface TopperPedido {
   created_at: string;
 }
 
+/** Juros (%) cobrados do cliente conforme o número de parcelas. */
+export interface TaxaParcelamento {
+  parcelas: number;
+  /** null = ainda não cadastrada; 0 = sem juros. */
+  percentual: number | null;
+}
+
+export type FormaPagamento = "pix" | "dinheiro" | "cartao";
+
+/** Um pagamento recebido do cliente. O pedido pode ter vários. */
+export interface PagamentoPedido {
+  id: string;
+  pedido_id: string;
+  forma: FormaPagamento;
+  /** Só passa de 1 no cartão; 1 é à vista. */
+  parcelas: number;
+  /** Parte que abate o pedido, sem os juros. */
+  valor: number;
+  /** Juros do parcelamento, pagos pelo cliente por cima do valor. Ausente sem a migration 021. */
+  juros?: number;
+  data: string;
+  created_at: string;
+}
+
 /**
  * Em que ponto do caminho o topper encomendado está: ainda não foi pedido ao
  * fornecedor, já foi pedido e está a caminho, ou já chegou em mãos.
@@ -436,6 +460,47 @@ export type Database = {
           }
         ]
       }
+      pagamentos_pedido: {
+        Row: {
+          id: string
+          pedido_id: string
+          forma: string
+          parcelas: number
+          valor: number
+          juros: number
+          data: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          pedido_id: string
+          forma: string
+          parcelas?: number
+          valor: number
+          juros?: number
+          data?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          pedido_id?: string
+          forma?: string
+          parcelas?: number
+          valor?: number
+          juros?: number
+          data?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pagamentos_pedido_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       categorias_produto: {
         Row: {
           id: string
@@ -744,6 +809,21 @@ export type Database = {
         Update: {
           id?: number
           created_at?: string
+        }
+        Relationships: []
+      }
+      taxas_parcelamento: {
+        Row: {
+          parcelas: number
+          percentual: number | null
+        }
+        Insert: {
+          parcelas: number
+          percentual?: number | null
+        }
+        Update: {
+          parcelas?: number
+          percentual?: number | null
         }
         Relationships: []
       }

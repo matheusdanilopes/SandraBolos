@@ -105,6 +105,37 @@ function derivarQtdReal(pedido: Pedido): string {
   return pedido.quantidade?.toString() ?? "";
 }
 
+function foiPrecificado(pedido: Pedido): boolean {
+  return pedido.preco_corrigido != null || pedido.valor_calculado != null || pedido.valor_cobrado != null;
+}
+
+/** Valor já com o corte dos 300g, refeito do que está gravado no pedido. */
+function apuradoDoBolo(pedido: Pedido): number | null {
+  if (!pedido.valor_calculado || !pedido.preco_por_kg) return null;
+  return precificarItem({
+    unidade: "peso_kg",
+    quantidadePedida: pedido.peso && pedido.peso > 0 ? pedido.peso : null,
+    quantidadeReal: pedido.valor_calculado / pedido.preco_por_kg,
+    precoUnitario: pedido.preco_por_kg,
+  }).valorAjustado;
+}
+
+/**
+ * Valor manual ao abrir a tela: só quando o valor do pedido difere do apurado.
+ * Mostrar o apurado aqui faria a conta parecer digitada à mão — e ela deixaria
+ * de acompanhar o peso na próxima gravação.
+ */
+function manualInicial(
+  pedido: Pedido,
+  valorPedido: number | null,
+  apurado: number | null,
+  valorTopper: number
+): string {
+  if (!foiPrecificado(pedido) || valorPedido === null) return "";
+  if (apurado !== null && Math.abs(valorPedido - apurado - valorTopper) < 0.02) return "";
+  return paraCampo(valorPedido);
+}
+
 /** Dica dos campos ligados — a mesma em todos os formulários. */
 function DicaCamposLigados({ unidade }: { unidade: UnidadeMedida }) {
   const medida = unidade === "peso_kg" ? "o peso" : "a quantidade";
@@ -208,14 +239,18 @@ function estadoInicial(itens: ItemPedido[]): Record<string, CamposItem> {
   return Object.fromEntries(itens.map((item) => [item.id, camposDoItem(item)]));
 }
 
-function FormItens({ pedido, itens, valorTopper }: { pedido: Pedido; itens: ItemPedido[]; valorTopper: number }) {
+function FormItens({ pedido, itens, valorTopper, valorPedido }: { pedido: Pedido; itens: ItemPedido[]; valorTopper: number; valorPedido: number | null }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [campos, setCampos] = useState<Record<string, CamposItem>>(() => estadoInicial(itens));
-  // O campo grava em `valor_cobrado`, então é de lá que ele volta preenchido —
-  // ler `preco_corrigido` faria o valor ajustado reaparecer como se alguém o
-  // tivesse digitado à mão.
-  const [valorManual, setValorManual] = useState(pedido.valor_cobrado?.toString() ?? "");
+  const [valorManual, setValorManual] = useState(() =>
+    manualInicial(
+      pedido,
+      valorPedido,
+      itens.every((i) => i.valor_real != null) ? somarValores(itens.map((i) => i.valor_real!)) : null,
+      valorTopper
+    )
+  );
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
 
@@ -454,12 +489,15 @@ function FormItens({ pedido, itens, valorTopper }: { pedido: Pedido; itens: Item
 // ────────────────────────────────────────────────────────────
 // Bolo: peso × preço/kg + regra dos 300g
 // ────────────────────────────────────────────────────────────
-function FormBolo({ pedido, valorTopper }: { pedido: Pedido; valorTopper: number }) {
+function FormBolo({ pedido, valorTopper, valorPedido }: { pedido: Pedido; valorTopper: number; valorPedido: number | null }) {
+  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [campos, setCampos] = useState<CamposItem>(() =>
     camposDe("peso_kg", derivarPesoReal(pedido), pedido.preco_por_kg?.toString() ?? "")
   );
-  const [valorManual, setValorManual] = useState(pedido.preco_corrigido?.toString() ?? "");
+  const [valorManual, setValorManual] = useState(() =>
+    manualInicial(pedido, valorPedido, apuradoDoBolo(pedido), valorTopper)
+  );
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
 
@@ -497,8 +535,12 @@ function FormBolo({ pedido, valorTopper }: { pedido: Pedido; valorTopper: number
         calculo.valorAjustado,
         valorManualNum
       );
-      if (result.error) setError(result.error);
-      else setSaved(true);
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setSaved(true);
+      router.refresh();
     });
   }
 
@@ -596,12 +638,15 @@ function FormBolo({ pedido, valorTopper }: { pedido: Pedido; valorTopper: number
 // ────────────────────────────────────────────────────────────
 // Doce: quantidade × preço por unidade
 // ────────────────────────────────────────────────────────────
-function FormDoce({ pedido, valorTopper }: { pedido: Pedido; valorTopper: number }) {
+function FormDoce({ pedido, valorTopper, valorPedido }: { pedido: Pedido; valorTopper: number; valorPedido: number | null }) {
+  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [campos, setCampos] = useState<CamposItem>(() =>
     camposDe("unidade", derivarQtdReal(pedido), pedido.preco_por_kg?.toString() ?? "")
   );
-  const [valorManual, setValorManual] = useState(pedido.preco_corrigido?.toString() ?? "");
+  const [valorManual, setValorManual] = useState(() =>
+    manualInicial(pedido, valorPedido, pedido.valor_calculado, valorTopper)
+  );
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
 
@@ -631,8 +676,12 @@ function FormDoce({ pedido, valorTopper }: { pedido: Pedido; valorTopper: number
         valorCalculado,
         valorManualNum
       );
-      if (result.error) setError(result.error);
-      else setSaved(true);
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setSaved(true);
+      router.refresh();
     });
   }
 
@@ -709,10 +758,13 @@ function FormDoce({ pedido, valorTopper }: { pedido: Pedido; valorTopper: number
 // ────────────────────────────────────────────────────────────
 // Kit: valor flat
 // ────────────────────────────────────────────────────────────
-function FormKit({ pedido, valorTopper }: { pedido: Pedido; valorTopper: number }) {
+function FormKit({ pedido, valorTopper, valorPedido }: { pedido: Pedido; valorTopper: number; valorPedido: number | null }) {
+  const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [valorKit, setValorKit] = useState(
-    (pedido.preco_corrigido ?? pedido.valor_calculado)?.toString() ?? ""
+  const [valorKit, setValorKit] = useState(() =>
+    foiPrecificado(pedido) && valorPedido !== null
+      ? paraCampo(somarValores([valorPedido, -valorTopper]))
+      : ""
   );
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
@@ -731,8 +783,12 @@ function FormKit({ pedido, valorTopper }: { pedido: Pedido; valorTopper: number 
         valorNum,
         null
       );
-      if (result.error) setError(result.error);
-      else setSaved(true);
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setSaved(true);
+      router.refresh();
     });
   }
 
@@ -779,11 +835,14 @@ export function PrecificacaoForm({
   pedido,
   itens = [],
   valorTopper = 0,
+  valorPedido,
 }: {
   pedido: Pedido;
   itens?: ItemPedido[];
   /** Topper (encomendado ou de brinde) somado ao preço da produção. */
   valorTopper?: number;
+  /** Total que o cliente paga, topper incluso. */
+  valorPedido: number | null;
 }) {
   // Com itens lançados a precificação é item a item — é o único jeito de
   // registrar o peso real de cada bolo de um pedido com mais de um. Pedido sem
@@ -796,12 +855,12 @@ export function PrecificacaoForm({
         {temItens && itens.length > 1 ? "Precificação dos Itens" : TIPO_TITULO[pedido.tipo]}
       </h2>
       {temItens ? (
-        <FormItens pedido={pedido} itens={itens} valorTopper={valorTopper} />
+        <FormItens pedido={pedido} itens={itens} valorTopper={valorTopper} valorPedido={valorPedido} />
       ) : (
         <>
-          {pedido.tipo === "bolo" && <FormBolo pedido={pedido} valorTopper={valorTopper} />}
-          {pedido.tipo === "doce" && <FormDoce pedido={pedido} valorTopper={valorTopper} />}
-          {pedido.tipo === "kit" && <FormKit pedido={pedido} valorTopper={valorTopper} />}
+          {pedido.tipo === "bolo" && <FormBolo pedido={pedido} valorTopper={valorTopper} valorPedido={valorPedido} />}
+          {pedido.tipo === "doce" && <FormDoce pedido={pedido} valorTopper={valorTopper} valorPedido={valorPedido} />}
+          {pedido.tipo === "kit" && <FormKit pedido={pedido} valorTopper={valorTopper} valorPedido={valorPedido} />}
         </>
       )}
     </div>

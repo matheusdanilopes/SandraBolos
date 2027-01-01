@@ -1,8 +1,9 @@
 import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { CategoriasSection } from "./CategoriasSection";
 import { CategoriasProdutoSection } from "./CategoriasProdutoSection";
+import { TaxasParcelamentoSection } from "./TaxasParcelamentoSection";
 import { FotosCardapioSection } from "./FotosCardapioSection";
-import type { CategoriaCusto, CategoriaProduto, CardapioFoto } from "@/types/database";
+import type { CategoriaCusto, CategoriaProduto, CardapioFoto, TaxaParcelamento } from "@/types/database";
 import { houveErroDeConexao } from "@/lib/erros";
 import { AvisoConexao } from "@/components/AvisoConexao";
 
@@ -14,6 +15,7 @@ export default async function ConfiguracoesPage() {
     categoriasCustoResult,
     categoriasProdutoResult,
     fotosResult,
+    taxasResult,
   ] = await Promise.all([
     supabase.from("categorias_custo").select("*").order("nome"),
     supabase.from("categorias_produto").select("*").order("ordem").order("nome"),
@@ -22,6 +24,7 @@ export default async function ConfiguracoesPage() {
       .select("*")
       .order("ordem")
       .order("created_at"),
+    supabase.from("taxas_parcelamento").select("*").order("parcelas"),
   ]);
 
   const { data: categoriasCusto } = categoriasCustoResult;
@@ -30,7 +33,8 @@ export default async function ConfiguracoesPage() {
   const semConexao = houveErroDeConexao(
     categoriasCustoResult,
     categoriasProdutoResult,
-    fotosResult
+    fotosResult,
+    taxasResult
   );
 
   return (
@@ -42,6 +46,11 @@ export default async function ConfiguracoesPage() {
       <CategoriasSection categorias={(categoriasCusto ?? []) as CategoriaCusto[]} />
 
       <CategoriasProdutoSection categorias={(categoriasProduto ?? []) as CategoriaProduto[]} />
+
+      <TaxasParcelamentoSection
+        taxas={(taxasResult.data ?? []) as TaxaParcelamento[]}
+        erroLeitura={!!taxasResult.error}
+      />
 
       <FotosCardapioSection fotos={(fotosData ?? []) as CardapioFoto[]} />
     </div>

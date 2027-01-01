@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createServerSupabaseClient } from "@/lib/supabaseServer";
 import { isErroDeConexao, mensagemErro } from "@/lib/erros";
 import { exigirSessao } from "@/lib/sessao";
+import { arredondar } from "@/lib/pagamentos";
+import { lerValoresDoPedido, type ValoresDoPedido } from "@/lib/valorCobrado";
 
 const CANCELAVEIS = ["novo", "produzindo", "feito"];
 
@@ -108,48 +110,51 @@ export async function salvarPrecificacaoAction(
   precoPorKg: number | null,
   valorCalculado: number | null,
   precoCorrigido: number | null,
-  valorCobrado: number | null
+  valorManual: number | null
 ): Promise<{ error?: string }> {
   await exigirSessao();
   const supabase = createServerSupabaseClient();
+  const { valores, error: erroValores } = await lerValoresDoPedido(supabase, pedidoId);
+  if (!valores) return { error: erroValores };
+
   const { error } = await supabase
     .from("pedidos")
     .update({
       preco_por_kg: precoPorKg,
       valor_calculado: valorCalculado,
-      preco_corrigido: precoCorrigido,
-      valor_cobrado: valorCobrado,
+      ...camposDaPrecificacao(valores, precoCorrigido, valorManual),
     })
     .eq("id", pedidoId);
 
   if (error) return { error: mensagemErro(error) };
 
   revalidatePath(`/pedidos/${pedidoId}`);
-  // `valor_cobrado` é a receita do financeiro: sem revalidar, a tela continuava
-  // mostrando o total anterior (e a entrega ainda como "sem valor").
+  // O valor do pedido entra no previsto e no "a receber" do financeiro.
   revalidatePath("/financeiro");
   revalidatePath("/");
   return {};
 }
 
-/** Mesma gravação de `valor_cobrado` do passo anterior, feita na entrega. */
-export async function salvarEntregaAction(
-  pedidoId: string,
-  valorCobrado: number | null
-): Promise<{ error?: string }> {
-  await exigirSessao();
-  const supabase = createServerSupabaseClient();
-  const { error } = await supabase
-    .from("pedidos")
-    .update({ valor_cobrado: valorCobrado })
-    .eq("id", pedidoId);
-
-  if (error) return { error: mensagemErro(error) };
-
-  revalidatePath(`/pedidos/${pedidoId}`);
-  revalidatePath("/financeiro");
-  revalidatePath("/");
-  return {};
+/**
+ * O que a precificação grava no pedido.
+ *
+ * O valor manual é o total que o cliente paga, topper incluso; `preco_corrigido`
+ * guarda só a produção, e o topper volta a ser somado por `calcularValorFinal` —
+ * assim o manual vale em todas as telas. `valor_cobrado` é a soma dos pagamentos
+ * e só é tocado aqui quando foi gravado à mão, para não ficar com o valor velho.
+ */
+function camposDaPrecificacao(
+  valores: ValoresDoPedido,
+  precoAjustado: number | null,
+  valorManual: number | null
+) {
+  const producao = valorManual != null ? arredondar(valorManual - valores.topper) : precoAjustado;
+  return {
+    preco_corrigido: producao,
+    ...(valores.cobradoAvulso && producao != null
+      ? { valor_cobrado: arredondar(producao + valores.topper) }
+      : {}),
+  };
 }
 
 /**
@@ -187,10 +192,13 @@ export async function salvarPrecificacaoItensAction(
   itens: ItemPrecificacaoPayload[],
   valorCalculado: number | null,
   precoCorrigido: number | null,
-  valorCobrado: number | null
+  valorManual: number | null
 ): Promise<{ error?: string }> {
   await exigirSessao();
   const supabase = createServerSupabaseClient();
+
+  const { valores, error: erroValores } = await lerValoresDoPedido(supabase, pedidoId);
+  if (!valores) return { error: erroValores };
 
   const resultados = await Promise.all(
     itens.map((item) =>
@@ -220,8 +228,7 @@ export async function salvarPrecificacaoItensAction(
       // o seu, gravado na própria linha.
       preco_por_kg: itens.length === 1 ? itens[0].precoReal : null,
       valor_calculado: valorCalculado,
-      preco_corrigido: precoCorrigido,
-      valor_cobrado: valorCobrado,
+      ...camposDaPrecificacao(valores, precoCorrigido, valorManual),
     })
     .eq("id", pedidoId);
 
