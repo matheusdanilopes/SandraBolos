@@ -19,7 +19,7 @@ interface Props {
 
 /** Receita do período aberta por forma de pagamento. */
 export function FormasPagamento({ resumo, periodoLabel, erro }: Props) {
-  const { formas, naoInformado, excedente } = resumo;
+  const { formas, naoInformado, excedente, juros } = resumo;
   const total = formas.reduce((acc, f) => acc + f.total, 0) + naoInformado.total;
   if (total === 0 && !erro) return null;
 
@@ -59,6 +59,12 @@ export function FormasPagamento({ resumo, periodoLabel, erro }: Props) {
               />
             )}
           </ul>
+          {juros > 0 && (
+            <p className="flex items-baseline justify-between gap-3 border-t border-gray-100 pt-2.5 text-xs text-gray-500">
+              <span>Juros pagos pelos clientes — não entram na receita</span>
+              <span className="flex-shrink-0 font-medium tabular-nums">{formatCurrency(juros)}</span>
+            </p>
+          )}
           {excedente > 0 && (
             <p className="text-xs text-orange-700 bg-orange-50 border border-orange-100 rounded-lg px-3 py-2">
               {formatCurrency(excedente)} em pagamentos passam do valor cobrado nos pedidos, então a

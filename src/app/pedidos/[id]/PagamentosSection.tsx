@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
 import { adicionarPagamentoAction, removerPagamentoAction } from "./pagamentosActions";
 import { ConfirmacaoInline } from "@/components/ConfirmacaoInline";
@@ -12,16 +13,19 @@ import {
   TIPO_PAGAMENTO_LABELS,
   arredondar,
   rotuloDoPagamento,
+  totalComTaxa,
   totalPago,
   type TipoPagamento,
 } from "@/lib/pagamentos";
-import type { PagamentoPedido } from "@/types/database";
+import type { PagamentoPedido, TaxaParcelamento } from "@/types/database";
 
 interface Props {
   pedidoId: string;
   pagamentos: PagamentoPedido[];
   /** Valor do pedido: o cobrado depois da entrega, o estimado antes dela. */
   valorPedido: number | null;
+  /** Juros por número de parcelas, cadastrados em Configurações. */
+  taxas: TaxaParcelamento[];
   hoje: string;
   /** Pedido cancelado só mostra (e deixa apagar) o que já estava registrado. */
   podeAdicionar: boolean;
@@ -33,6 +37,7 @@ export function PagamentosSection({
   pedidoId,
   pagamentos,
   valorPedido,
+  taxas,
   hoje,
   podeAdicionar,
   erroLeitura,
@@ -43,6 +48,8 @@ export function PagamentosSection({
   const [parcelas, setParcelas] = useState(2);
   // null = ninguém mexeu: o campo acompanha o que falta receber.
   const [valorDigitado, setValorDigitado] = useState<string | null>(null);
+  // null = ninguém mexeu: o total sai da taxa das parcelas escolhidas.
+  const [totalDigitado, setTotalDigitado] = useState<string | null>(null);
   const [data, setData] = useState(hoje);
   const [erro, setErro] = useState("");
   const [removendoId, setRemovendoId] = useState<string | null>(null);
@@ -51,13 +58,22 @@ export function PagamentosSection({
   const falta = valorPedido != null ? arredondar(valorPedido - pago) : null;
   const valor = valorDigitado ?? (falta != null && falta > 0 ? falta.toFixed(2) : "");
   const valorNumero = parseFloat(valor);
-  const podeSalvar = tipo != null && valorNumero > 0 && data !== "";
+  const parcelado = tipo === "cartao_parcelado";
+  const taxaDe = (n: number) => taxas.find((t) => t.parcelas === n)?.percentual ?? null;
+  const taxa = taxaDe(parcelas);
+  const totalCalculado = valorNumero > 0 ? totalComTaxa(valorNumero, taxa ?? 0) : null;
+  const totalCampo = totalDigitado ?? totalCalculado?.toFixed(2) ?? "";
+  const totalCliente = parcelado ? parseFloat(totalCampo) : valorNumero;
+  const juros = arredondar(totalCliente - valorNumero);
+  const totalMenor = juros < 0;
+  const podeSalvar = tipo != null && valorNumero > 0 && juros >= 0 && data !== "";
 
   function fecharFormulario() {
     setAberto(false);
     setTipo(null);
     setParcelas(2);
     setValorDigitado(null);
+    setTotalDigitado(null);
     setData(hoje);
     setErro("");
   }
@@ -69,8 +85,9 @@ export function PagamentosSection({
       try {
         const result = await adicionarPagamentoAction(pedidoId, {
           forma: tipo === "cartao_vista" || tipo === "cartao_parcelado" ? "cartao" : tipo,
-          parcelas: tipo === "cartao_parcelado" ? parcelas : 1,
+          parcelas: parcelado ? parcelas : 1,
           valor: valorNumero,
+          juros: parcelado ? juros : 0,
           data,
         });
         if (result.error) setErro(result.error);
@@ -135,7 +152,11 @@ export function PagamentosSection({
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-gray-800">{rotuloDoPagamento(p)}</p>
-                        <p className="text-xs text-gray-400">{formatDate(p.data)}</p>
+                        <p className="text-xs text-gray-400">
+                          {formatDate(p.data)}
+                          {!!p.juros &&
+                            ` · cliente pagou ${formatCurrency(p.valor + p.juros)} (juros de ${formatCurrency(p.juros)})`}
+                        </p>
                       </div>
                       <div className="flex items-center gap-1 flex-shrink-0">
                         <span className="text-sm font-semibold text-emerald-700 tabular-nums">
@@ -196,18 +217,24 @@ export function PagamentosSection({
                 ))}
               </div>
 
-              {tipo === "cartao_parcelado" && (
+              {parcelado && (
                 <div>
                   <label className="label" htmlFor="pagamento-parcelas">Parcelas</label>
                   <select
                     id="pagamento-parcelas"
                     className="input bg-white"
                     value={parcelas}
-                    onChange={(e) => setParcelas(Number(e.target.value))}
+                    onChange={(e) => { setParcelas(Number(e.target.value)); setTotalDigitado(null); }}
                   >
                     {Array.from({ length: MAX_PARCELAS - 1 }, (_, i) => i + 2).map((n) => (
                       <option key={n} value={n}>
-                        {n}x{valorNumero > 0 ? ` de ${formatCurrency(valorNumero / n)}` : ""}
+                        {n}x
+                        {valorNumero > 0 &&
+                          ` de ${formatCurrency(
+                            (n === parcelas && totalCliente > 0
+                              ? totalCliente
+                              : totalComTaxa(valorNumero, taxaDe(n) ?? 0)) / n
+                          )}`}
                       </option>
                     ))}
                   </select>
@@ -225,7 +252,7 @@ export function PagamentosSection({
                     step="0.01"
                     min="0"
                     value={valor}
-                    onChange={(e) => setValorDigitado(e.target.value)}
+                    onChange={(e) => { setValorDigitado(e.target.value); setTotalDigitado(null); }}
                   />
                 </div>
                 <div>
@@ -239,6 +266,42 @@ export function PagamentosSection({
                   />
                 </div>
               </div>
+
+              {parcelado && (
+                <div>
+                  <label className="label" htmlFor="pagamento-total-juros">Total com juros (R$)</label>
+                  <input
+                    id="pagamento-total-juros"
+                    className="input"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    value={totalCampo}
+                    onChange={(e) => setTotalDigitado(e.target.value)}
+                    aria-describedby="pagamento-juros-dica"
+                  />
+                  <p
+                    id="pagamento-juros-dica"
+                    className={`text-[11px] mt-1 ${totalMenor ? "text-red-600" : "text-gray-400"}`}
+                  >
+                    {totalMenor
+                      ? "O total com juros não pode ser menor que o valor."
+                      : juros > 0
+                        ? `Juros de ${formatCurrency(juros)}${
+                            totalDigitado === null && taxa !== null ? ` (${taxa.toLocaleString("pt-BR")}%)` : ""
+                          }, pagos pelo cliente — não entram no valor do pedido.`
+                        : "Sem juros."}
+                  </p>
+                  {taxa === null && (
+                    <p className="text-[11px] mt-1 text-orange-600">
+                      A taxa de {parcelas}x não está cadastrada.{" "}
+                      <Link href="/configuracoes" className="underline font-medium">Cadastrar em Configurações</Link>{" "}
+                      ou informe o total da maquininha acima.
+                    </p>
+                  )}
+                </div>
+              )}
 
               {erro && <p className="text-sm text-red-600">{erro}</p>}
 

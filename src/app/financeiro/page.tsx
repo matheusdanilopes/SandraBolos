@@ -49,7 +49,7 @@ function pedidoCancelado(t: TopperFinanceiro): boolean {
   return pedido?.status === "cancelado";
 }
 
-type PagamentoFinanceiro = Pick<PagamentoPedido, "pedido_id" | "forma" | "parcelas" | "valor">;
+type PagamentoFinanceiro = Pick<PagamentoPedido, "pedido_id" | "forma" | "parcelas" | "valor" | "juros">;
 
 function agruparPorPedido<T extends { pedido_id: string }>(registros: T[]): Map<string, T[]> {
   const grupos = new Map<string, T[]>();
@@ -153,7 +153,8 @@ export default async function FinanceiroPage() {
       // O recorte é pela entrega, como a receita, e não pela data do pagamento.
       supabase
         .from("pagamentos_pedido")
-        .select("pedido_id, forma, parcelas, valor, pedidos!inner(status, data_entrega)")
+        // `*` e não a lista de colunas: `juros` só existe depois da migration 021.
+        .select("*, pedidos!inner(status, data_entrega)")
         .eq("pedidos.status", "entregue")
         .gte("pedidos.data_entrega", periodo.inicio)
         .lte("pedidos.data_entrega", periodo.fim)

@@ -5,7 +5,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { AlertaBadge } from "@/components/AlertaBadge";
 import { ProntaEntregaBadge } from "@/components/ProntaEntregaBadge";
 import { formatDate, formatTime, formatPhone, calcularValorFinal, valorTopperDoPedido, formatCurrency, pedidoNumero } from "@/lib/utils";
-import { TIPO_LABELS, TOPPER_LABELS, STATUS_FLOW, type PedidoComCliente, type ItemPedido, type ProdutoComCategoria, type CategoriaProduto, type PagamentoPedido } from "@/types/database";
+import { TIPO_LABELS, TOPPER_LABELS, STATUS_FLOW, type PedidoComCliente, type ItemPedido, type ProdutoComCategoria, type CategoriaProduto, type PagamentoPedido, type TaxaParcelamento } from "@/types/database";
 import { Edit, CheckCircle, AlertCircle, MessageCircle, Phone, ArrowLeft, Lock, FileEdit, XCircle } from "lucide-react";
 import { StatusActions } from "./StatusActions";
 import { PrecificacaoForm } from "./PrecificacaoForm";
@@ -42,7 +42,7 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
   // a página não somar a latência de cada ida ao banco.
   // A categoria vem junto (e a lista de categorias também) para o seletor de
   // item ter a mesma busca e os mesmos chips do lançamento do pedido.
-  const [{ data: imagens }, { data: itens }, { data: produtos }, { data: categorias }, pagamentosResult] =
+  const [{ data: imagens }, { data: itens }, { data: produtos }, { data: categorias }, pagamentosResult, { data: taxas }] =
     await Promise.all([
       supabase.from("imagens_pedido").select("*").eq("pedido_id", params.id).order("created_at"),
       supabase.from("itens_pedido").select("*").eq("pedido_id", params.id).order("created_at"),
@@ -53,6 +53,7 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
         .order("nome"),
       supabase.from("categorias_produto").select("*").eq("ativo", true).order("ordem").order("nome"),
       supabase.from("pagamentos_pedido").select("*").eq("pedido_id", params.id).order("data").order("created_at"),
+      supabase.from("taxas_parcelamento").select("*"),
     ]);
 
   const cliente = pedidoTyped.clientes ?? null;
@@ -68,9 +69,9 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
   const isEntregeSemValor = pedidoTyped.status === "entregue" && pedidoTyped.valor_cobrado == null;
 
   const pagamentos = (pagamentosResult.data ?? []) as PagamentoPedido[];
-  // Depois da entrega vale o que foi cobrado; antes dela, o valor estimado.
-  const valorPedido =
-    pedidoTyped.status === "entregue" ? pedidoTyped.valor_cobrado ?? valorFinal : valorFinal;
+  // O valor manual da precificação também fica em `valor_cobrado`, antes mesmo
+  // da entrega; o estimado só vale enquanto ninguém definiu o cobrado.
+  const valorPedido = pedidoTyped.valor_cobrado ?? valorFinal;
   // Sem nenhum pagamento registrado (os pedidos antigos) não dá para dizer que
   // falta receber — só que a forma não foi informada.
   const faltaReceber =
@@ -340,6 +341,7 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
           pedidoId={pedidoTyped.id}
           pagamentos={pagamentos}
           valorPedido={valorPedido}
+          taxas={(taxas ?? []) as TaxaParcelamento[]}
           hoje={hojeISO()}
           podeAdicionar={!isCancelado}
           erroLeitura={erroLeituraPagamentos(pagamentosResult.error)}

@@ -16,7 +16,7 @@ function revalidarTelas(pedidoId: string) {
 
 export async function adicionarPagamentoAction(
   pedidoId: string,
-  data: { forma: FormaPagamento; parcelas: number; valor: number; data: string }
+  data: { forma: FormaPagamento; parcelas: number; valor: number; juros: number; data: string }
 ): Promise<{ error?: string }> {
   await exigirSessao();
 
@@ -26,6 +26,9 @@ export async function adicionarPagamentoAction(
   if (!Number.isFinite(valor) || valor <= 0) return { error: "Informe um valor maior que zero" };
   if (!Number.isInteger(parcelas) || parcelas < 1 || parcelas > MAX_PARCELAS)
     return { error: "Número de parcelas inválido" };
+  const juros = parcelas > 1 ? arredondar(data.juros) : 0;
+  if (!Number.isFinite(juros) || juros < 0)
+    return { error: "O total com juros não pode ser menor que o valor" };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data.data)) return { error: "Informe a data do pagamento" };
 
   const supabase = createServerSupabaseClient();
@@ -40,7 +43,20 @@ export async function adicionarPagamentoAction(
 
   const { error } = await supabase
     .from("pagamentos_pedido")
-    .insert({ pedido_id: pedidoId, forma: data.forma, parcelas, valor, data: data.data });
+    .insert({
+      pedido_id: pedidoId,
+      forma: data.forma,
+      parcelas,
+      valor,
+      data: data.data,
+      // Só vai quando há juros: sem a migration 021 os demais pagamentos seguem.
+      ...(juros > 0 ? { juros } : {}),
+    });
+  if (error?.code === "PGRST204")
+    return {
+      error:
+        "O banco ainda não tem o campo de juros. Rode a migração 021 no SQL Editor do Supabase.",
+    };
   if (error) return { error: mensagemErro(error) };
 
   revalidarTelas(pedidoId);

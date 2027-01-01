@@ -18,7 +18,7 @@ export const TIPO_PAGAMENTO_LABELS: Record<TipoPagamento, string> = {
 
 export const MAX_PARCELAS = 12;
 
-type Pagamento = Pick<PagamentoPedido, "forma" | "parcelas" | "valor">;
+type Pagamento = Pick<PagamentoPedido, "forma" | "parcelas" | "valor" | "juros">;
 
 export function tipoDoPagamento(p: Pick<Pagamento, "forma" | "parcelas">): TipoPagamento {
   if (p.forma !== "cartao") return p.forma;
@@ -33,6 +33,11 @@ export function rotuloDoPagamento(p: Pick<Pagamento, "forma" | "parcelas">): str
 
 export function arredondar(valor: number): number {
   return Math.round(valor * 100) / 100;
+}
+
+/** Total que o cliente paga: o valor mais a taxa daquele número de parcelas. */
+export function totalComTaxa(valor: number, percentual: number): number {
+  return arredondar(valor * (1 + percentual / 100));
 }
 
 export function totalPago(pagamentos: Pick<Pagamento, "valor">[]): number {
@@ -51,6 +56,8 @@ export interface ResumoPagamentos {
   naoInformado: { total: number; pedidos: number };
   /** Registrado além do valor cobrado — sinal de valor errado em algum pedido. */
   excedente: number;
+  /** Juros de parcelamento pagos pelos clientes — fora das formas e da receita. */
+  juros: number;
 }
 
 /**
@@ -66,8 +73,10 @@ export function resumirPagamentos(
   const formas = TIPOS_PAGAMENTO.map((tipo) => ({ tipo, total: 0, pedidos: 0 }));
   const naoInformado = { total: 0, pedidos: 0 };
   let excedente = 0;
+  let juros = 0;
 
   for (const pedido of pedidos) {
+    for (const p of pedido.pagamentos) juros = arredondar(juros + Number(p.juros ?? 0));
     for (const forma of formas) {
       const doTipo = pedido.pagamentos.filter((p) => tipoDoPagamento(p) === forma.tipo);
       if (doTipo.length === 0) continue;
@@ -83,5 +92,5 @@ export function resumirPagamentos(
     }
   }
 
-  return { formas, naoInformado, excedente };
+  return { formas, naoInformado, excedente, juros };
 }
