@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle, ChevronDown } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import type { TipoPagamento } from "@/lib/pagamentos";
 
 /**
  * Uma linha de pedido dentro das abas do financeiro (entregas, a receber,
@@ -18,6 +19,8 @@ export interface LinhaFinanceira {
   semValor: string;
   /** Venda de bolo da vitrine, não encomenda. */
   prontaEntrega?: boolean;
+  /** Formas em que a entrega foi paga; vazio quando ninguém registrou. */
+  tiposPagamento?: TipoPagamento[];
 }
 
 const INICIAL = 6;

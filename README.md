@@ -205,6 +205,25 @@ dois. O furo estava no topper.
 | `src/app/pedidos/[id]/actions.ts` | `revalidatePath("/financeiro")` ao cancelar, andar/voltar status e gravar preço ou valor de entrega — são exatamente as ações que mudam receita e a receber, e sem elas o financeiro ficava mostrando o total anterior |
 | `src/app/toppers/actions.ts` | idem para salvar ficha, marcar etapa e registrar/desfazer pagamento do topper |
 
+## Pagamento do pedido
+
+O pedido guardava só o valor cobrado, sem dizer como foi pago. Agora cada pedido
+aceita vários pagamentos (sinal no Pix e o restante no cartão, por exemplo), cada
+um com forma, valor e data: Pix, dinheiro, cartão à vista ou parcelado em até 12x.
+
+| Regra | Por quê |
+| --- | --- |
+| O financeiro conta o pagamento no período da **entrega**, com o parcelado inteiro | é o mesmo recorte da receita, então as formas somam o que a tela já mostra; a data do pagamento fica só no pedido |
+| O que foi cobrado e não tem pagamento registrado aparece como "Não informado" | sem isso a soma das formas ficaria menor que a receita sem explicação (caso dos pedidos antigos) |
+| Sinal de pedido pronto é abatido do "A receber" | esse dinheiro já entrou |
+
+| Arquivo | Papel |
+| --- | --- |
+| `supabase/migrations/020_add_pagamentos_pedido.sql` | tabela `pagamentos_pedido` — **precisa ser executada no SQL Editor do Supabase**; sem ela só o bloco de pagamento avisa, o resto funciona |
+| `src/lib/pagamentos.ts` | rótulos e a conta da receita por forma |
+| `src/app/pedidos/[id]/PagamentosSection.tsx` | registrar e remover pagamentos no pedido |
+| `src/app/financeiro/FormasPagamento.tsx` | total por forma no período; a aba Entregas filtra pela forma |
+
 ## Cardápio online (`/cardapio`)
 
 Página para clientes, sem menu do app e fora dos buscadores (`noindex`). Não há

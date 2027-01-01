@@ -8,14 +8,17 @@ import {
   type CustoComCategoria,
   type CategoriaCusto,
   type StatusPedido,
+  type PagamentoPedido,
 } from "@/types/database";
 import type { ReactNode } from "react";
 import { TrendingUp, TrendingDown, Wallet, ArrowRight, CalendarClock } from "lucide-react";
 import Link from "next/link";
 import type { LinhaFinanceira } from "./ListaFinanceira";
+import { FormasPagamento } from "./FormasPagamento";
 import { PainelMovimentacoes, type Aba } from "./PainelMovimentacoes";
 import { getPeriodoRange, getMesesNoPeriodo, isValidPreset, hojeISO } from "@/lib/periodo";
-import { houveErroDeConexao } from "@/lib/erros";
+import { erroLeituraPagamentos, houveErroDeConexao } from "@/lib/erros";
+import { descreverPagamentos, resumirPagamentos, tipoDoPagamento, totalPago } from "@/lib/pagamentos";
 import { STATUS_PREVISTOS, pedidosPrevistos, resumirPrevisto } from "@/lib/receitaFutura";
 import { AvisoConexao } from "@/components/AvisoConexao";
 
@@ -44,6 +47,14 @@ function custoDoTopper(t: TopperFinanceiro): number {
 function pedidoCancelado(t: TopperFinanceiro): boolean {
   const pedido = Array.isArray(t.pedidos) ? t.pedidos[0] : t.pedidos;
   return pedido?.status === "cancelado";
+}
+
+type PagamentoFinanceiro = Pick<PagamentoPedido, "pedido_id" | "forma" | "parcelas" | "valor">;
+
+function agruparPorPedido<T extends { pedido_id: string }>(registros: T[]): Map<string, T[]> {
+  const grupos = new Map<string, T[]>();
+  for (const r of registros) grupos.set(r.pedido_id, [...(grupos.get(r.pedido_id) ?? []), r]);
+  return grupos;
 }
 
 function somar(valores: number[]): number {
@@ -84,7 +95,7 @@ export default async function FinanceiroPage() {
   const ate = cookieStore.get("sb_periodo_ate")?.value;
   const periodo = getPeriodoRange(preset, de, ate);
 
-  const [entreguesResult, ativosResult, canceladosResult, custosResult, categoriasResult, toppersResult] =
+  const [entreguesResult, ativosResult, canceladosResult, custosResult, categoriasResult, toppersResult, pagamentosResult, sinaisResult] =
     await Promise.all([
       supabase
         .from("pedidos")
@@ -135,6 +146,25 @@ export default async function FinanceiroPage() {
         .or(
           `pago_fornecedor.eq.false,and(data_pagamento.gte.${periodo.inicio},data_pagamento.lte.${periodo.fim})`
         ),
+
+      // Pagamentos em busca própria, e não embutidos no select dos pedidos: se a
+      // migration 020 ainda não rodou, só o bloco de formas de pagamento falha —
+      // embutidos, derrubariam a receita inteira da tela.
+      // O recorte é pela entrega, como a receita, e não pela data do pagamento.
+      supabase
+        .from("pagamentos_pedido")
+        .select("pedido_id, forma, parcelas, valor, pedidos!inner(status, data_entrega)")
+        .eq("pedidos.status", "entregue")
+        .gte("pedidos.data_entrega", periodo.inicio)
+        .lte("pedidos.data_entrega", periodo.fim)
+        .order("data")
+        .order("created_at"),
+
+      // O que já foi pago dos pedidos prontos, para abater do "a receber".
+      supabase
+        .from("pagamentos_pedido")
+        .select("pedido_id, valor, pedidos!inner(status)")
+        .eq("pedidos.status", "feito"),
     ]);
 
   const entregues = (entreguesResult.data ?? []) as unknown as PedidoComCliente[];
@@ -151,7 +181,9 @@ export default async function FinanceiroPage() {
     canceladosResult,
     custosResult,
     categoriasResult,
-    toppersResult
+    toppersResult,
+    pagamentosResult,
+    sinaisResult
   );
 
   // ── Receita e ticket médio ────────────────────────────────────────────────
@@ -164,7 +196,27 @@ export default async function FinanceiroPage() {
   const ticketMedio =
     entreguesComValor.length > 0 ? receitaPeriodo / entreguesComValor.length : null;
 
-  const aReceber = somar(feitos.map((p) => calcularValorFinal(p) ?? 0));
+  // ── Formas de pagamento ───────────────────────────────────────────────────
+  const pagamentosPorPedido = agruparPorPedido(
+    (pagamentosResult.data ?? []) as unknown as PagamentoFinanceiro[]
+  );
+  const resumoPagamentos = resumirPagamentos(
+    entregues.map((p) => ({
+      valorCobrado: p.valor_cobrado ?? 0,
+      pagamentos: pagamentosPorPedido.get(p.id) ?? [],
+    }))
+  );
+
+  // Sinal já pago não está mais a receber.
+  const sinaisPorPedido = agruparPorPedido(
+    (sinaisResult.data ?? []) as unknown as Pick<PagamentoPedido, "pedido_id" | "valor">[]
+  );
+  const jaPago = (p: PedidoComCliente) => totalPago(sinaisPorPedido.get(p.id) ?? []);
+  const saldoAReceber = (p: PedidoComCliente) => {
+    const valor = calcularValorFinal(p);
+    return valor == null ? null : Math.max(0, valor - jaPago(p));
+  };
+  const aReceber = somar(feitos.map((p) => saldoAReceber(p) ?? 0));
   const feitosSemValor = feitos.filter((p) => calcularValorFinal(p) == null).length;
 
   // ── Previsto ──────────────────────────────────────────────────────────────
@@ -268,10 +320,26 @@ export default async function FinanceiroPage() {
       "repeating-linear-gradient(135deg, rgb(110 231 183 / 0.55) 0 3px, transparent 3px 6px)",
   };
 
-  const linhasFeitos = feitos.map((p) => linhaDoPedido(p, calcularValorFinal(p), "definir valor"));
-  const linhasEntregues = entregues.map((p) =>
-    linhaDoPedido(p, valorDaEntrega(p), "sem valor")
+  const linhasFeitos = feitos.map((p) =>
+    linhaDoPedido(
+      p,
+      saldoAReceber(p),
+      "definir valor",
+      jaPago(p) > 0 ? [`${formatCurrency(jaPago(p))} já pago`] : []
+    )
   );
+  const linhasEntregues = entregues.map((p) => {
+    const pagamentos = pagamentosPorPedido.get(p.id) ?? [];
+    return {
+      ...linhaDoPedido(
+        p,
+        valorDaEntrega(p),
+        "sem valor",
+        pagamentos.length > 0 ? [descreverPagamentos(pagamentos)] : []
+      ),
+      tiposPagamento: [...new Set(pagamentos.map(tipoDoPagamento))],
+    };
+  });
   const linhasPrevistos = previstos.map((p) =>
     linhaDoPedido(p, calcularValorFinal(p), "definir valor", [
       STATUS_LABELS[p.status],
@@ -461,6 +529,12 @@ export default async function FinanceiroPage() {
           )}
         </div>
       </section>
+
+      <FormasPagamento
+        resumo={resumoPagamentos}
+        periodoLabel={periodo.label}
+        erro={erroLeituraPagamentos(pagamentosResult.error)}
+      />
 
       <PainelMovimentacoes
         abaInicial={abaInicial}

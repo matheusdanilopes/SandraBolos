@@ -94,6 +94,20 @@ export interface TopperPedido {
   created_at: string;
 }
 
+export type FormaPagamento = "pix" | "dinheiro" | "cartao";
+
+/** Um pagamento recebido do cliente. O pedido pode ter vários. */
+export interface PagamentoPedido {
+  id: string;
+  pedido_id: string;
+  forma: FormaPagamento;
+  /** Só passa de 1 no cartão; 1 é à vista. */
+  parcelas: number;
+  valor: number;
+  data: string;
+  created_at: string;
+}
+
 /**
  * Em que ponto do caminho o topper encomendado está: ainda não foi pedido ao
  * fornecedor, já foi pedido e está a caminho, ou já chegou em mãos.
@@ -431,6 +445,44 @@ export type Database = {
             foreignKeyName: "toppers_pedido_pedido_id_fkey"
             columns: ["pedido_id"]
             isOneToOne: true
+            referencedRelation: "pedidos"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      pagamentos_pedido: {
+        Row: {
+          id: string
+          pedido_id: string
+          forma: string
+          parcelas: number
+          valor: number
+          data: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          pedido_id: string
+          forma: string
+          parcelas?: number
+          valor: number
+          data?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          pedido_id?: string
+          forma?: string
+          parcelas?: number
+          valor?: number
+          data?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pagamentos_pedido_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
             referencedRelation: "pedidos"
             referencedColumns: ["id"]
           }

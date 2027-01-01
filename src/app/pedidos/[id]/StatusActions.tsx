@@ -364,7 +364,7 @@ export function StatusActions({ pedidoId, currentStatus, proximoStatus }: Props)
                 <div>
                   <p className="text-sm text-red-800 font-semibold">Excluir este pedido definitivamente?</p>
                   <p className="text-xs text-red-600 mt-0.5">
-                    Os itens, as imagens e a ficha de topper somem junto, sem como recuperar. Para
+                    Os itens, as imagens, os pagamentos e a ficha de topper somem junto, sem como recuperar. Para
                     manter o registro, use &quot;Cancelar pedido&quot;.
                   </p>
                 </div>
