@@ -8,18 +8,20 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { AlertaBadge } from "@/components/AlertaBadge";
 import { ProntaEntregaBadge } from "@/components/ProntaEntregaBadge";
 import { cn, formatDate, isEntregaHoje, isEntregaSemana, pedidoAlerta } from "@/lib/utils";
+import { getPeriodoRange } from "@/lib/periodo";
 import { TIPO_LABELS, STATUS_LABELS, type PedidoComCliente, type StatusPedido } from "@/types/database";
 import { excluirPedidoAction } from "./actions";
 import { PedidosCalendar } from "./PedidosCalendar";
 import { PedidosKanban } from "./PedidosKanban";
 
-type Filtro = "todos" | "hoje" | "semana" | "atrasados" | StatusPedido;
+type Filtro = "todos" | "hoje" | "semana" | "personalizado" | "atrasados" | StatusPedido;
 
 const FILTROS: { value: Filtro; label: string }[] = [
   { value: "todos", label: "Todos" },
   { value: "rascunho", label: "Rascunhos" },
   { value: "hoje", label: "Hoje" },
   { value: "semana", label: "Semana" },
+  { value: "personalizado", label: "Personalizado" },
   { value: "atrasados", label: "Atrasados" },
   { value: "novo", label: STATUS_LABELS.novo },
   { value: "produzindo", label: STATUS_LABELS.produzindo },
@@ -37,12 +39,23 @@ const STATUS_BORDER: Record<StatusPedido, string> = {
   cancelado: "border-l-4 border-l-red-300",
 };
 
-function matchesFiltro(p: PedidoComCliente, filtro: Filtro): boolean {
+/** Datas de entrega (yyyy-MM-dd) do filtro "Personalizado"; ponta vazia não limita. */
+interface Intervalo {
+  de: string;
+  ate: string;
+}
+
+function matchesFiltro(p: PedidoComCliente, filtro: Filtro, { de, ate }: Intervalo): boolean {
   switch (filtro) {
     case "hoje":
       return isEntregaHoje(p.data_entrega) && p.status !== "rascunho" && p.status !== "cancelado";
     case "semana":
       return isEntregaSemana(p.data_entrega) && p.status !== "rascunho" && p.status !== "cancelado";
+    case "personalizado": {
+      if (!p.data_entrega || p.status === "rascunho" || p.status === "cancelado") return false;
+      const dia = p.data_entrega.slice(0, 10);
+      return (!de || dia >= de) && (!ate || dia <= ate);
+    }
     case "atrasados":
       return (
         pedidoAlerta(p.data_entrega, p.hora_entrega, p.hora_retirada) === "atrasado" &&
@@ -78,6 +91,13 @@ export function PedidosList({
   const router = useRouter();
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>(() => filtroDaUrl(filtroInicial));
+  // Começa no mês atual, para a pessoa só ajustar as pontas.
+  const [intervalo, setIntervalo] = useState<Intervalo>(() => {
+    const mes = getPeriodoRange("mes_atual");
+    return { de: mes.inicio, ate: mes.fim };
+  });
+  const intervaloInvalido =
+    !!intervalo.de && !!intervalo.ate && intervalo.de > intervalo.ate;
   const [visualizacao, setVisualizacao] = useState<Visualizacao>("lista");
   const [confirmandoExclusaoId, setConfirmandoExclusaoId] = useState<string | null>(null);
   const [localDeleted, setLocalDeleted] = useState<Set<string>>(new Set());
@@ -99,10 +119,10 @@ export function PedidosList({
   const filterCounts = useMemo(() => {
     const counts: Partial<Record<Filtro, number>> = {};
     for (const { value } of FILTROS) {
-      counts[value] = pedidosVisiveis.filter((p) => matchesFiltro(p, value)).length;
+      counts[value] = pedidosVisiveis.filter((p) => matchesFiltro(p, value, intervalo)).length;
     }
     return counts;
-  }, [pedidosVisiveis]);
+  }, [pedidosVisiveis, intervalo]);
 
   const atrasadosCount = filterCounts["atrasados"] ?? 0;
   const rascunhosCount = filterCounts["rascunho"] ?? 0;
@@ -112,8 +132,8 @@ export function PedidosList({
 
   const filtered = useMemo(() => pedidosVisiveis.filter((p) => {
     if (busca && !getNomeDisplay(p).toLowerCase().includes(buscaLower)) return false;
-    return matchesFiltro(p, filtro);
-  }), [pedidosVisiveis, buscaLower, busca, filtro]);
+    return matchesFiltro(p, filtro, intervalo);
+  }), [pedidosVisiveis, buscaLower, busca, filtro, intervalo]);
 
   function confirmarExclusao(pedidoId: string) {
     setLocalDeleted((prev) => new Set(prev).add(pedidoId));
@@ -250,7 +270,8 @@ export function PedidosList({
                   )}
                 >
                   {label}
-                  {value !== "todos" && count > 0 && (
+                  {/* Fora de uso, o "Personalizado" contaria um intervalo que ninguém escolheu. */}
+                  {value !== "todos" && (value !== "personalizado" || isActive) && count > 0 && (
                     <span
                       className={cn(
                         "text-[10px] font-bold rounded-full px-1 min-w-[16px] text-center leading-[16px]",
@@ -274,6 +295,46 @@ export function PedidosList({
           </div>
           <div className="pointer-events-none absolute right-0 top-0 bottom-1 w-8 bg-gradient-to-l from-gray-100 to-transparent" />
         </div>
+
+        {/* Datas do filtro personalizado */}
+        {filtro === "personalizado" && (
+          <div className="card p-3">
+            <p className="mb-2 text-xs font-medium text-gray-500">Data de entrega</p>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block min-w-0">
+                <span className="mb-1 block text-[11px] text-gray-500">De</span>
+                <input
+                  type="date"
+                  value={intervalo.de}
+                  max={intervalo.ate || undefined}
+                  onChange={(e) => {
+                    const de = e.target.value;
+                    setIntervalo((atual) => ({ ...atual, de }));
+                  }}
+                  className="input text-sm"
+                />
+              </label>
+              <label className="block min-w-0">
+                <span className="mb-1 block text-[11px] text-gray-500">Até</span>
+                <input
+                  type="date"
+                  value={intervalo.ate}
+                  min={intervalo.de || undefined}
+                  onChange={(e) => {
+                    const ate = e.target.value;
+                    setIntervalo((atual) => ({ ...atual, ate }));
+                  }}
+                  className="input text-sm"
+                />
+              </label>
+            </div>
+            {intervaloInvalido && (
+              <p role="alert" className="mt-2 text-xs text-red-600">
+                A data inicial precisa ser antes da data final.
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Contagem */}
 
