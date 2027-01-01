@@ -258,8 +258,8 @@ export function PainelMovimentacoes({
                 {/* Receita que existiu e não foi contada: a receita e o ticket ficam menores que o real. */}
                 {soSemValor && (
                   <p className="text-xs text-orange-700 bg-orange-50 border border-orange-100 rounded-lg px-3 py-2">
-                    Estas entregas não têm o valor cobrado registrado, então a receita e o ticket médio
-                    estão menores do que o real. Abra cada pedido e informe o valor.
+                    Estas entregas não têm pagamento registrado, então a receita e o ticket médio
+                    estão menores do que o real. Abra cada pedido e registre o pagamento.
                   </p>
                 )}
               </div>

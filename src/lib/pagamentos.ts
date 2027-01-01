@@ -44,6 +44,22 @@ export function totalPago(pagamentos: Pick<Pagamento, "valor">[]): number {
   return arredondar(pagamentos.reduce((acc, p) => acc + Number(p.valor), 0));
 }
 
+/**
+ * Quanto o cliente deve pagar no total.
+ *
+ * `valor_cobrado` é a soma dos pagamentos. Quando difere dela, foi gravado à mão
+ * — pedido anterior ao registro de pagamentos ou venda da vitrine — e aí é ele o
+ * valor combinado, não o da precificação.
+ */
+export function valorCombinado(
+  valorCobrado: number | null,
+  pagamentos: Pick<Pagamento, "valor">[],
+  valorFinal: number | null
+): number | null {
+  if (valorCobrado != null && arredondar(valorCobrado) !== totalPago(pagamentos)) return valorCobrado;
+  return valorFinal;
+}
+
 /** Resumo de uma linha: só a forma quando é uma, com os valores quando são várias. */
 export function descreverPagamentos(pagamentos: Pagamento[]): string {
   if (pagamentos.length === 1) return rotuloDoPagamento(pagamentos[0]);

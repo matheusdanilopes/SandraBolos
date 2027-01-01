@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { createServerSupabaseClient } from "@/lib/supabaseServer";
-import { isErroDeConexao, mensagemErro } from "@/lib/erros";
+import { mensagemErro } from "@/lib/erros";
 import { exigirSessao } from "@/lib/sessao";
 import { MAX_PARCELAS, arredondar } from "@/lib/pagamentos";
+import { lerValoresDoPedido, sincronizarValorCobrado } from "@/lib/valorCobrado";
 import type { FormaPagamento } from "@/types/database";
 
 const FORMAS: FormaPagamento[] = ["pix", "dinheiro", "cartao"];
@@ -12,6 +13,9 @@ const FORMAS: FormaPagamento[] = ["pix", "dinheiro", "cartao"];
 function revalidarTelas(pedidoId: string) {
   revalidatePath(`/pedidos/${pedidoId}`);
   revalidatePath("/financeiro");
+  revalidatePath("/vitrine");
+  revalidatePath("/vitrine/relatorio");
+  revalidatePath("/");
 }
 
 export async function adicionarPagamentoAction(
@@ -32,16 +36,11 @@ export async function adicionarPagamentoAction(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data.data)) return { error: "Informe a data do pagamento" };
 
   const supabase = createServerSupabaseClient();
-  const { data: pedido, error: erroPedido } = await supabase
-    .from("pedidos")
-    .select("status")
-    .eq("id", pedidoId)
-    .single();
-  if (isErroDeConexao(erroPedido)) return { error: mensagemErro(erroPedido) };
-  if (erroPedido || !pedido) return { error: "Pedido não encontrado" };
-  if (pedido.status === "cancelado") return { error: "Pedido cancelado não recebe pagamento" };
+  const { valores, error: erroValores } = await lerValoresDoPedido(supabase, pedidoId);
+  if (!valores) return { error: erroValores };
+  if (valores.status === "cancelado") return { error: "Pedido cancelado não recebe pagamento" };
 
-  const { error } = await supabase
+  const { data: novo, error } = await supabase
     .from("pagamentos_pedido")
     .insert({
       pedido_id: pedidoId,
@@ -51,13 +50,22 @@ export async function adicionarPagamentoAction(
       data: data.data,
       // Só vai quando há juros: sem a migration 021 os demais pagamentos seguem.
       ...(juros > 0 ? { juros } : {}),
-    });
+    })
+    .select("id")
+    .single();
   if (error?.code === "PGRST204")
     return {
       error:
         "O banco ainda não tem o campo de juros. Rode a migração 021 no SQL Editor do Supabase.",
     };
   if (error) return { error: mensagemErro(error) };
+
+  const sincronia = await sincronizarValorCobrado(supabase, pedidoId, valores);
+  if (sincronia.error) {
+    // Sem desfazer, tentar de novo registraria o mesmo pagamento duas vezes.
+    await supabase.from("pagamentos_pedido").delete().eq("id", novo.id);
+    return sincronia;
+  }
 
   revalidarTelas(pedidoId);
   return {};
@@ -69,12 +77,19 @@ export async function removerPagamentoAction(
 ): Promise<{ error?: string }> {
   await exigirSessao();
   const supabase = createServerSupabaseClient();
+  const { valores, error: erroValores } = await lerValoresDoPedido(supabase, pedidoId);
+  if (!valores) return { error: erroValores };
+
   const { error } = await supabase
     .from("pagamentos_pedido")
     .delete()
     .eq("id", pagamentoId)
     .eq("pedido_id", pedidoId);
   if (error) return { error: mensagemErro(error) };
+
+  // Se falhar aqui, repetir a remoção não apaga nada a mais e refaz a soma.
+  const sincronia = await sincronizarValorCobrado(supabase, pedidoId, valores);
+  if (sincronia.error) return sincronia;
 
   revalidarTelas(pedidoId);
   return {};

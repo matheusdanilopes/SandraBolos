@@ -18,7 +18,7 @@ import { FormasPagamento } from "./FormasPagamento";
 import { PainelMovimentacoes, type Aba } from "./PainelMovimentacoes";
 import { getPeriodoRange, getMesesNoPeriodo, isValidPreset, hojeISO } from "@/lib/periodo";
 import { erroLeituraPagamentos, houveErroDeConexao } from "@/lib/erros";
-import { descreverPagamentos, resumirPagamentos, tipoDoPagamento, totalPago } from "@/lib/pagamentos";
+import { arredondar, valorCombinado, descreverPagamentos, resumirPagamentos, tipoDoPagamento, totalPago } from "@/lib/pagamentos";
 import { STATUS_PREVISTOS, pedidosPrevistos, resumirPrevisto } from "@/lib/receitaFutura";
 import { AvisoConexao } from "@/components/AvisoConexao";
 
@@ -331,12 +331,20 @@ export default async function FinanceiroPage() {
   );
   const linhasEntregues = entregues.map((p) => {
     const pagamentos = pagamentosPorPedido.get(p.id) ?? [];
+    const combinado = valorCombinado(p.valor_cobrado, pagamentos, calcularValorFinal(p));
+    const falta = combinado != null ? arredondar(combinado - totalPago(pagamentos)) : 0;
     return {
       ...linhaDoPedido(
         p,
         valorDaEntrega(p),
         "sem valor",
-        pagamentos.length > 0 ? [descreverPagamentos(pagamentos)] : []
+        pagamentos.length > 0
+          ? [
+              descreverPagamentos(pagamentos),
+              // A receita só conta o que entrou; o que falta tem que aparecer.
+              ...(falta > 0 ? [`falta receber ${formatCurrency(falta)}`] : []),
+            ]
+          : []
       ),
       tiposPagamento: [...new Set(pagamentos.map(tipoDoPagamento))],
     };

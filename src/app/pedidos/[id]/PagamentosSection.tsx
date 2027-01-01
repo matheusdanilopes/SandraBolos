@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { adicionarPagamentoAction, removerPagamentoAction } from "./pagamentosActions";
 import { ConfirmacaoInline } from "@/components/ConfirmacaoInline";
@@ -42,6 +43,7 @@ export function PagamentosSection({
   podeAdicionar,
   erroLeitura,
 }: Props) {
+  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [aberto, setAberto] = useState(false);
   const [tipo, setTipo] = useState<TipoPagamento | null>(null);
@@ -90,8 +92,14 @@ export function PagamentosSection({
           juros: parcelado ? juros : 0,
           data,
         });
-        if (result.error) setErro(result.error);
-        else fecharFormulario();
+        if (result.error) {
+          setErro(result.error);
+          return;
+        }
+        fecharFormulario();
+        // A revalidação da action nem sempre chega à tela; sem o refresh o
+        // pagamento gravado podia não aparecer, e a pessoa lançaria de novo.
+        router.refresh();
       } catch (e) {
         setErro(mensagemErro(e));
       }
@@ -103,8 +111,12 @@ export function PagamentosSection({
     startTransition(async () => {
       try {
         const result = await removerPagamentoAction(id, pedidoId);
-        if (result.error) setErro(result.error);
-        else setRemovendoId(null);
+        if (result.error) {
+          setErro(result.error);
+          return;
+        }
+        setRemovendoId(null);
+        router.refresh();
       } catch (e) {
         setErro(mensagemErro(e));
       }

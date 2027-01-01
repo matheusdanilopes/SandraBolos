@@ -215,6 +215,8 @@ um com forma, valor e data: Pix, dinheiro, cartão à vista ou parcelado em até
 | --- | --- |
 | O financeiro conta o pagamento no período da **entrega**, com o parcelado inteiro | é o mesmo recorte da receita, então as formas somam o que a tela já mostra; a data do pagamento fica só no pedido |
 | O que foi cobrado e não tem pagamento registrado aparece como "Não informado" | sem isso a soma das formas ficaria menor que a receita sem explicação (caso dos pedidos antigos) |
+| `valor_cobrado` é a soma dos pagamentos, regravada a cada registro ou remoção; não há mais campo próprio na entrega | o mesmo valor era digitado em dois lugares, e um sobrescrevia o outro. O valor manual da Precificação passa a valer como valor do pedido (`preco_corrigido`) em todas as telas |
+| Entrega sem nenhum pagamento fica "sem valor"; paga em parte conta só o que entrou | a receita é o que foi recebido. O que falta aparece no pedido e na lista de entregas |
 | Juros do parcelado são do cliente: o total sai da taxa (%) daquele número de parcelas, cadastrada em Configurações, e pode ser ajustado; a diferença fica em `juros`, fora do valor do pedido e da receita | pedido de R$ 300 pago em 3x com total de R$ 320 continua sendo venda de R$ 300; o financeiro mostra os R$ 20 à parte |
 | Sinal de pedido pronto é abatido do "A receber" | esse dinheiro já entrou |
 
@@ -223,6 +225,7 @@ um com forma, valor e data: Pix, dinheiro, cartão à vista ou parcelado em até
 | `supabase/migrations/020_add_pagamentos_pedido.sql` | tabela `pagamentos_pedido` — **precisa ser executada no SQL Editor do Supabase**; sem ela só o bloco de pagamento avisa, o resto funciona |
 | `supabase/migrations/021_add_juros_pagamento.sql` | coluna `juros` e tabela `taxas_parcelamento` — **executar depois da 020**; sem ela só os juros do parcelado não funcionam, com aviso |
 | `src/lib/pagamentos.ts` | rótulos e a conta da receita por forma |
+| `src/lib/valorCobrado.ts` | mantém `valor_cobrado` igual à soma e preserva o valor combinado de pedidos antigos |
 | `src/app/pedidos/[id]/PagamentosSection.tsx` | registrar e remover pagamentos no pedido |
 | `src/app/financeiro/FormasPagamento.tsx` | total por forma no período; a aba Entregas filtra pela forma |
 

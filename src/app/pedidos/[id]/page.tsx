@@ -9,11 +9,10 @@ import { TIPO_LABELS, TOPPER_LABELS, STATUS_FLOW, type PedidoComCliente, type It
 import { Edit, CheckCircle, AlertCircle, MessageCircle, Phone, ArrowLeft, Lock, FileEdit, XCircle } from "lucide-react";
 import { StatusActions } from "./StatusActions";
 import { PrecificacaoForm } from "./PrecificacaoForm";
-import { EntregaForm } from "./EntregaForm";
 import { ImagensSection } from "./ImagensSection";
 import { ItensForm } from "./ItensForm";
 import { PagamentosSection } from "./PagamentosSection";
-import { descreverPagamentos, arredondar, totalPago } from "@/lib/pagamentos";
+import { descreverPagamentos, arredondar, totalPago, valorCombinado } from "@/lib/pagamentos";
 import { hojeISO } from "@/lib/periodo";
 import { erroLeituraPagamentos, isErroDeConexao } from "@/lib/erros";
 import { PainelSemConexao } from "@/components/PainelSemConexao";
@@ -69,14 +68,12 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
   const isEntregeSemValor = pedidoTyped.status === "entregue" && pedidoTyped.valor_cobrado == null;
 
   const pagamentos = (pagamentosResult.data ?? []) as PagamentoPedido[];
-  // O valor manual da precificação também fica em `valor_cobrado`, antes mesmo
-  // da entrega; o estimado só vale enquanto ninguém definiu o cobrado.
-  const valorPedido = pedidoTyped.valor_cobrado ?? valorFinal;
+  const valorPedido = valorCombinado(pedidoTyped.valor_cobrado, pagamentos, valorFinal);
   // Sem nenhum pagamento registrado (os pedidos antigos) não dá para dizer que
   // falta receber — só que a forma não foi informada.
   const faltaReceber =
-    isPago && pagamentos.length > 0
-      ? Math.max(0, arredondar(pedidoTyped.valor_cobrado! - totalPago(pagamentos)))
+    isPago && pagamentos.length > 0 && valorPedido != null
+      ? Math.max(0, arredondar(valorPedido - totalPago(pagamentos)))
       : 0;
 
   const horaLabel = pedidoTyped.hora_entrega
@@ -167,7 +164,9 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
             <p className="text-xs text-orange-700 font-medium">
               Pedido entregue — falta receber {formatCurrency(faltaReceber)}
             </p>
-            <p className="text-base font-bold text-orange-800">{formatCurrency(pedidoTyped.valor_cobrado)}</p>
+            <p className="text-base font-bold text-orange-800">
+              {formatCurrency(totalPago(pagamentos))} de {formatCurrency(valorPedido)}
+            </p>
             <p className="text-xs text-orange-700">{descreverPagamentos(pagamentos)}</p>
           </div>
         </div>
@@ -189,7 +188,7 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
       {isEntregeSemValor && (
         <div className="card p-3 bg-orange-50 border-orange-200 flex items-center gap-2.5">
           <AlertCircle size={18} className="text-orange-400 flex-shrink-0" />
-          <p className="text-xs text-orange-700 font-medium">Pedido entregue — registre o valor cobrado abaixo</p>
+          <p className="text-xs text-orange-700 font-medium">Pedido entregue — registre o pagamento abaixo</p>
         </div>
       )}
 
@@ -319,6 +318,7 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
           pedido={pedidoTyped}
           itens={(itens ?? []) as ItemPedido[]}
           valorTopper={(valorTopper ?? 0) + (pedidoTyped.valor_brinde ?? 0)}
+          valorPedido={valorPedido}
         />
       )}
 
@@ -328,11 +328,6 @@ export default async function PedidoDetailPage(props: { params: Promise<{ id: st
           <Lock size={13} className="flex-shrink-0 text-gray-400" />
           Precificação disponível após marcar como <span className="font-medium text-gray-700">Feito</span>
         </div>
-      )}
-
-      {/* Entrega */}
-      {!isCancelado && pedidoTyped.status === "entregue" && (
-        <EntregaForm pedido={pedidoTyped} valorFinal={valorFinal} />
       )}
 
       {/* Pagamento — em qualquer etapa, para o sinal poder entrar antes da entrega */}
